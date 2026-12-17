@@ -139,7 +139,7 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
 <script>
 {
 const $=id=>document.getElementById(id);
-const BUILD='2026-12-17.5'; /* bump on every release: the app compares it with the live page to offer an update */
+const BUILD='2026-12-17.6'; /* bump on every release: the app compares it with the live page to offer an update */
 const TILE=2048,HI=6144,PREV=2048;
 const RATIOS=['1:1','4:5','5:4','3:4','4:3','2:3','3:2','9:16','16:9'];
 const SIZES=[['Chat',2048],['Standard',4096],['Max',6144]];
@@ -156,7 +156,7 @@ const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const norm=t=>((t+180)%360+360)%360-180;
 const fit=(w,h,max)=>{const k=Math.min(1,max/Math.max(w,h));return[Math.max(1,Math.round(w*k)),Math.max(1,Math.round(h*k))]};
 
-let S={ratio:'1:1',layout:null,tree:null,gap:0,margin:0,radius:0,bg:'#ffffff',cells:[],size:4096};
+let S={ratio:'1:1',layout:null,tree:null,gap:0,margin:0,radius:0,bg:'#ffffff',cells:[],size:6144,range:'sdr'};
 const photos=new Map();let nextId=1;
 let sel=-1,swapFrom=-1,tab='layout',moreOpen=false,stOpen=false,compare=false,clip=null;
 let MIN=false,minSel=-1;
@@ -499,7 +499,7 @@ function pick(mode){pickMode=mode;const f=$('file');f.multiple=mode==='new';f.cl
 $('pickBtn').onclick=()=>pick('new');
 /* Clear: one tap removes every photo and the saved work on this phone; layout and border stay, ratio goes back to 1:1. Undo brings it back. */
 $('clearBtn').onclick=()=>{if(!S.cells.length)return;
-  S={...S,cells:[],layout:null,tree:null,ratio:'1:1'};sel=-1;swapFrom=-1;stOpen=false;minSel=-1;
+  S={...S,cells:[],layout:null,tree:null,ratio:'1:1',size:6144,range:'sdr'};sel=-1;swapFrom=-1;stOpen=false;minSel=-1;
   fitCanvas();renderPanel();renderCellbar();commit();toast('Cleared · tap ↶ to undo')};$('newBtn').onclick=()=>pick('new');
 $('file').addEventListener('change',async e=>{
   const list=[...e.target.files];e.target.value='';if(!list.length)return;
@@ -512,7 +512,7 @@ $('file').addEventListener('change',async e=>{
       const ps=[];for(const f of list.slice(0,4))ps.push(await importFile(f));
       for(const p of old){if(p.tex&&gl)gl.deleteTexture(p.tex);photos.delete(p.id)}
       hist=[];hpos=-1;
-      const keep={size:S.size,range:S.range,bg:S.bg,gap:S.gap,margin:S.margin,radius:S.radius,ratio:'1:1'};
+      const keep={size:6144,range:'sdr',bg:S.bg,gap:S.gap,margin:S.margin,radius:S.radius,ratio:'1:1'};
       S={...keep,layout:null,tree:null,cells:ps.map(p=>newCell(p.id))};setLayout(null);sel=-1;swapFrom=-1;
       $('toast').hidden=true;$('hint').textContent='Pinch or drag to frame · tap a photo to edit it';$('hint').hidden=false;setTimeout(()=>$('hint').hidden=true,4000);
     }else if(pickMode==='replace'&&sel>=0){
@@ -1129,7 +1129,7 @@ $('fileBtn').onclick=()=>{
     if(s){
       const st=JSON.parse(s);
       for(const c of st.cells){if(photos.has(c.pid))continue;const r=await idb('photos','readonly',x=>x.get(c.pid));if(!r)throw Error('missing');const p={id:c.pid,w:r.w,h:r.h,blob:r.blob,info:r.info,gm:r.gm,tex:null,stored:r.gm!==undefined};if(r.gm===undefined)p.gm=await extractGain(r.blob,r.w,r.h);await loadTex(p);photos.set(p.id,p)}
-      S=st;
+      S=st;S.size=6144;S.range='sdr'; /* each opening starts the Save sheet at Max + Standard range */
     }
   }catch(e){}
   if(S.cells.length&&!S.tree)setLayout(S.layout);
