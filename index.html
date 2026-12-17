@@ -1,0 +1,1083 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Collage">
+<meta name="theme-color" content="#0e0f11">
+<title>Collage</title>
+<meta name="claude:search" content="Collage is a phone-first photo collage maker. Pick two to four photos and they fill a 4:5 frame side by side with no white border. Pinch and drag inside each photo to zoom and frame it, drag the dividers to resize, choose from twenty layouts and nine ratios, and adjust each photo's brightness, highlights, shadows, saturation, warmth and more. Saves a full-size image to Photos through the share sheet or a long press, with an optional HDR version that keeps the extra brightness of HDR photos. Dark photo-editor look, like an iPhone collage or photo grid app.">
+<style>
+:root{color-scheme:dark;--bg:#0e0f11;--panel:#17181b;--panel2:#202226;--line:#2c2e33;--ink:#f3f3f1;--dim:#9a9ca3;--acc:#ffc21a;--bad:#ff7a6e}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+#app{display:flex;flex-direction:column;height:100vh;height:100dvh}
+button{font:inherit;font-size:15px;min-height:44px;border-radius:12px;border:0;background:var(--panel2);color:var(--ink);padding:0 14px;touch-action:manipulation}
+button:disabled{opacity:.35}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.acc{background:var(--acc);color:#111;font-weight:650}
+.top{display:flex;align-items:center;gap:6px;padding:8px 10px}
+.top .sp{flex:1}
+.ic{width:44px;padding:0;font-size:20px;background:transparent}
+#stage{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;padding:6px 10px}
+#frame{position:relative;touch-action:none;user-select:none;-webkit-user-select:none}
+#cv{display:block;width:100%;height:100%;border-radius:2px}
+#ovl{position:absolute;inset:0;pointer-events:none}
+.sel{position:absolute;border:2px solid var(--acc);border-radius:3px;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
+.swp{border-style:dashed}
+.dv{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;pointer-events:auto;touch-action:none;display:flex;align-items:center;justify-content:center}
+.dv i{display:block;background:#fff;border-radius:3px;box-shadow:0 0 0 1px rgba(0,0,0,.35),0 1px 4px rgba(0,0,0,.4)}
+.dv.v i{width:6px;height:26px}.dv.h i{width:26px;height:6px}
+.rh{position:absolute;width:48px;height:48px;margin:-24px 0 0 -24px;pointer-events:auto;touch-action:none;display:flex;align-items:center;justify-content:center}
+.rh i{width:36px;height:36px;border-radius:50%;background:#fff;color:#111;font-style:normal;font-size:22px;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 1px rgba(0,0,0,.35),0 2px 6px rgba(0,0,0,.45)}
+#empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
+#empty h1{font-size:28px;margin:0}
+#empty p{color:var(--dim);margin:0;max-width:300px}
+.big{min-height:54px;font-size:17px;padding:0 26px;border-radius:16px}
+#hint{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);background:rgba(0,0,0,.65);color:#fff;font-size:13px;padding:6px 12px;border-radius:20px;pointer-events:none;white-space:nowrap;transition:opacity .3s}
+#cellbar{display:flex;gap:6px;overflow-x:auto;padding:4px 10px 6px;scrollbar-width:none}
+#cellbar::-webkit-scrollbar{display:none}
+#cellbar button{flex:none;font-size:14px}
+#cellbar button.on{background:var(--ink);color:#111}
+#strow{padding:0 14px 4px}
+#panel{height:198px;overflow-y:auto;padding:4px 14px 10px;background:var(--panel);border-top:1px solid var(--line)}
+#tabs{display:flex;background:var(--panel);padding:0 6px calc(4px + env(safe-area-inset-bottom))}
+#tabs button{flex:1;background:transparent;color:var(--dim);font-size:13px;border-radius:0;min-height:48px}
+#tabs button[aria-selected=true]{color:var(--acc);font-weight:650}
+.chips{display:flex;flex-wrap:wrap;gap:8px;padding:6px 0}
+.chip{min-height:40px;padding:0 13px;background:var(--panel2)}
+.chip.on{background:var(--ink);color:#111}
+.lays{display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:10px;padding:6px 0}
+.lay{padding:6px;min-height:0;aspect-ratio:1;background:var(--panel2)}
+.lay.on{outline:2px solid var(--acc)}
+.lay svg{width:100%;height:100%;display:block}
+.sl{padding:5px 0}
+.slh{display:flex;justify-content:space-between;font-size:14px;color:var(--dim)}
+.slh .slv{color:var(--ink);font-variant-numeric:tabular-nums;min-width:48px;text-align:right;padding:2px 0}
+.slh .slv.ch{color:var(--acc)}
+input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--acc)}
+.sub{font-size:13px;color:var(--dim);margin:8px 0 2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:6px 0}
+.more{width:100%;margin:6px 0;background:transparent;border:1px solid var(--line)}
+.sw{width:36px;height:36px;border-radius:50%;padding:0;min-height:0;border:2px solid var(--line)}
+.sw.on{border-color:var(--acc)}
+input[type=color]{width:44px;height:36px;border:0;padding:0;background:none}
+.msg{color:var(--dim);text-align:center;padding:30px 10px}
+#sheet{position:fixed;inset:0;background:#000;z-index:20;display:flex;flex-direction:column;padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
+#sheet[hidden]{display:none}
+#sheet img{flex:1;min-height:0;width:100%;object-fit:contain;dynamic-range-limit:no-limit;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}
+#sheet .tip{font-size:16px;font-weight:600;text-align:center;margin:8px 0 2px}
+#sheet .inf{font-size:13px;color:var(--dim);text-align:center;margin:0 0 6px}
+#sheet .bar{display:flex;gap:8px}#sheet .bar button{flex:1}
+#busy{flex:1;display:flex;align-items:center;justify-content:center;color:var(--dim)}
+#toast{position:fixed;left:50%;top:60px;transform:translateX(-50%);background:#2b2d31;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:30;max-width:90vw;text-align:center}
+#toast[hidden]{display:none}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <button id="newBtn">New</button>
+    <div class="sp"></div>
+    <button class="ic" id="undoBtn" aria-label="Undo" disabled>↶</button>
+    <button class="ic" id="redoBtn" aria-label="Redo" disabled>↷</button>
+    <button class="acc" id="saveBtn" disabled>Save to Photos</button>
+  </header>
+  <div id="stage">
+    <div id="frame" hidden><canvas id="cv" aria-label="Collage preview"></canvas><div id="ovl"></div></div>
+    <div id="empty">
+      <h1>Collage</h1>
+      <p>Pick 2 to 4 photos. They fill the frame edge to edge, side by side.</p>
+      <button class="acc big" id="pickBtn">Pick photos</button>
+    </div>
+    <div id="hint" hidden>Pinch or drag to frame · tap a photo to edit it</div>
+  </div>
+  <div id="strow" hidden></div>
+  <div id="cellbar" hidden></div>
+  <div id="panel"></div>
+  <nav id="tabs" role="tablist">
+    <button role="tab" data-t="layout">Layout</button>
+    <button role="tab" data-t="ratio">Ratio</button>
+    <button role="tab" data-t="border">Border</button>
+    <button role="tab" data-t="adjust">Adjust</button>
+  </nav>
+</div>
+<input type="file" id="file" accept="image/*" multiple aria-label="Photos">
+<div id="sheet" hidden>
+  <div id="busy">Making image…</div>
+  <img id="outImg" alt="Your collage" hidden>
+  <p class="tip" id="tip">Press and hold the image, then tap Save to Photos</p>
+  <p class="inf" id="inf"></p>
+  <div class="chips" id="range" style="justify-content:center" hidden></div>
+  <div class="chips" id="sizes" style="justify-content:center"></div>
+  <div class="bar"><button class="acc" id="shareBtn" hidden>Save Image…</button><button id="fileBtn" hidden>Save as file</button><button id="doneBtn">Done</button></div>
+</div>
+<div id="toast" hidden></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const TILE=2048,HI=6144,PREV=2048;
+const RATIOS=['1:1','4:5','5:4','3:4','4:3','2:3','3:2','9:16','16:9'];
+const SIZES=[['Chat',2048],['Standard',4096],['Max',6144]];
+const ADJ=[['brightness','Brightness',-100],['highlights','Highlights',-100],['shadows','Shadows',-100],['saturation','Saturation',-100],['warmth','Warmth',-100],
+['contrast','Contrast',-100],['sharpness','Sharpness',0],['exposure','Exposure',-100],['vibrance','Vibrance',-100],['tint','Tint',-100],['blackpoint','Black Point',-100],['clarity','Clarity',-100],['vignette','Vignette',-100]];
+const MAIN=5;
+const LAYOUTS={
+2:[['2a',['v',.5,0,1]],['2b',['h',.5,0,1]],['2c',['v',1/3,0,1]],['2d',['v',2/3,0,1]],['2e',['h',1/3,0,1]]],
+3:[['3a',['v',1/3,0,['v',.5,1,2]]],['3b',['h',1/3,0,['h',.5,1,2]]],['3c',['v',.5,0,['h',.5,1,2]]],['3d',['v',.5,['h',.5,0,1],2]],['3e',['h',.5,0,['v',.5,1,2]]],['3f',['h',.5,['v',.5,0,1],2]],['3g',['v',2/3,0,['h',.5,1,2]]]],
+4:[['4a',['h',.5,['v',.5,0,1],['v',.5,2,3]]],['4b',['v',.25,0,['v',1/3,1,['v',.5,2,3]]]],['4c',['h',.25,0,['h',1/3,1,['h',.5,2,3]]]],['4d',['v',2/3,0,['h',1/3,1,['h',.5,2,3]]]],['4e',['h',2/3,0,['v',1/3,1,['v',.5,2,3]]]],['4f',['h',1/3,0,['h',.5,['v',.5,1,2],3]]],['4g',['v',.5,['h',1/3,0,1],['h',2/3,2,3]]],['4h',['v',1/3,['h',1/3,0,['h',.5,1,2]],3]]]};
+const toNode=t=>typeof t==='number'?{leaf:t}:{t:t[0],r:t[1],a:toNode(t[2]),b:toNode(t[3])};
+const zeroAdj=()=>Object.fromEntries(ADJ.map(a=>[a[0],0]));
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const norm=t=>((t+180)%360+360)%360-180;
+const fit=(w,h,max)=>{const k=Math.min(1,max/Math.max(w,h));return[Math.max(1,Math.round(w*k)),Math.max(1,Math.round(h*k))]};
+
+let S={ratio:'4:5',layout:null,tree:null,gap:0,margin:0,radius:0,bg:'#ffffff',cells:[],size:4096};
+const photos=new Map();let nextId=1;
+let sel=-1,swapFrom=-1,tab='layout',moreOpen=false,stOpen=false,compare=false,clip=null;
+let hist=[],hpos=-1;
+
+/* ---------------- toast ---------------- */
+let tt=0;function toast(m){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,2600)}
+
+/* ---------------- storage (best effort) ---------------- */
+let dbp=null;
+function db(){if(!dbp)dbp=new Promise((res,rej)=>{const r=indexedDB.open('collage-app',1);r.onupgradeneeded=()=>{r.result.createObjectStore('kv');r.result.createObjectStore('photos')};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});return dbp}
+async function idb(store,mode,fn){const d=await db();return new Promise((res,rej)=>{const tx=d.transaction(store,mode),r=fn(tx.objectStore(store));tx.oncomplete=()=>res(r&&r.result);tx.onerror=()=>rej(tx.error)})}
+let saveT=0,storeOk=true;
+function autosave(){clearTimeout(saveT);saveT=setTimeout(async()=>{
+  try{
+    const live=new Set(S.cells.map(c=>c.pid));
+    const keys=await idb('photos','readonly',s=>s.getAllKeys())||[];
+    for(const k of keys)if(!live.has(k)){await idb('photos','readwrite',s=>s.delete(k));const q=photos.get(k);if(q)q.stored=false}
+    for(const c of S.cells){const p=photos.get(c.pid);if(p&&!p.stored){await idb('photos','readwrite',s=>s.put({w:p.w,h:p.h,blob:p.blob,info:p.info,gm:p.gm||null},p.id));p.stored=true}}
+    await idb('kv','readwrite',s=>s.put(JSON.stringify(S),'state'));
+  }catch(e){if(storeOk){storeOk=false;toast('Autosave is off on this device. Save to Photos when done.')}}
+},700)}
+
+/* ---------------- WebGL ---------------- */
+const cv=$('cv');
+const CS=(()=>{try{const c=document.createElement('canvas');c.width=c.height=1;const x=c.getContext('2d',{colorSpace:'display-p3'});return x&&x.getImageData(0,0,1,1).colorSpace==='display-p3'?'display-p3':'srgb'}catch(e){return'srgb'}})();
+const ctx2d=(c,read)=>c.getContext('2d',{colorSpace:CS,willReadFrequently:!!read})||c.getContext('2d');
+let gl=cv.getContext('webgl2',{alpha:false,antialias:false,premultipliedAlpha:false,preserveDrawingBuffer:false});
+let glP3=false;
+if(gl&&CS==='display-p3'&&'drawingBufferColorSpace' in gl){try{gl.drawingBufferColorSpace='display-p3';gl.unpackColorSpace='display-p3';glP3=gl.drawingBufferColorSpace==='display-p3'}catch(e){}}
+const PIXCS=glP3?'display-p3':'srgb';
+let prog=null,U={};
+const VS=`#version 300 es
+const vec2 P[3]=vec2[3](vec2(-1.,-1.),vec2(3.,-1.),vec2(-1.,3.));
+void main(){gl_Position=vec4(P[gl_VertexID],0.,1.);}`;
+const FS=`#version 300 es
+precision highp float;
+uniform sampler2D u_tex;
+uniform vec2 u_tileOff;uniform float u_tileH;uniform float u_flipY;
+uniform vec4 u_cell;uniform float u_radius;uniform vec2 u_center;uniform vec2 u_rs;uniform vec2 u_imgPt;uniform vec2 u_imgSize;
+uniform float u_flip;uniform float u_invS;uniform float u_sharpR;uniform float u_clarR;
+uniform float u_a[13];
+out vec4 o;
+const vec3 LW=${PIXCS==='display-p3'?'vec3(.2290,.6917,.0793)':'vec3(.2126,.7152,.0722)'};
+vec2 toUV(vec2 p){vec2 v=p-u_center;vec2 q=u_imgPt+vec2(u_rs.x*v.x+u_rs.y*v.y,-u_rs.y*v.x+u_rs.x*v.y);if(u_flip>.5)q.x=u_imgSize.x-q.x;return q/u_imgSize;}
+float lt(vec2 uv){return dot(texture(u_tex,uv).rgb,LW);}
+void main(){
+  vec2 p=vec2(gl_FragCoord.x,u_flipY>.5?u_tileH-gl_FragCoord.y:gl_FragCoord.y)+u_tileOff;
+  vec2 hc=u_cell.zw*.5;vec2 d=abs(p-(u_cell.xy+hc))-hc+vec2(u_radius);
+  float sd=length(max(d,0.))+min(max(d.x,d.y),0.)-u_radius;
+  float al=u_radius>0.?clamp(.5-sd,0.,1.):step(sd,0.);if(al<=0.)discard;
+  vec2 uv=toUV(p);
+  vec3 c=texture(u_tex,uv).rgb;
+  vec2 ux=vec2(u_invS)/u_imgSize;
+  float L0=dot(c,LW),dS=0.,dC=0.;
+  if(u_a[6]>0.){vec2 r=ux*u_sharpR;dS=L0-(lt(uv+vec2(r.x,0.))+lt(uv-vec2(r.x,0.))+lt(uv+vec2(0.,r.y))+lt(uv-vec2(0.,r.y)))*.25;}
+  if(u_a[11]!=0.){float m=0.;for(int i=0;i<8;i++){float an=float(i)*.785398;vec2 dir=vec2(cos(an),sin(an))*ux*u_clarR;m+=lt(uv+dir)+lt(uv+dir*.5);}dC=L0-m/16.;}
+  vec3 l=pow(max(c,0.),vec3(2.2));
+  l*=exp2(u_a[7]*1.5);
+  l*=vec3(1.+u_a[4]*.16+u_a[9]*.05,1.-u_a[9]*.10,1.-u_a[4]*.16+u_a[9]*.05);
+  c=pow(max(l,0.),vec3(1./2.2));
+  float bp=u_a[10]*.12;c=bp>=0.?(c-bp)/(1.-bp):c*(1.+bp)-bp;
+  c=pow(clamp(c,0.,1.),vec3(exp2(-u_a[0]*.75)));
+  c=(c-.5)*(1.+u_a[5]*.6)+.5;
+  c=clamp(c,0.,1.);
+  float L=dot(c,LW),iL=1.-L;
+  float aS=u_a[2]*(.6+.4*abs(u_a[2])),aH=u_a[1]*(.6+.4*abs(u_a[1]));
+  c*=1.+aS*(aS<0.?.9:2.4)*iL*iL*iL*iL+aH*(aH<0.?2.4:.9)*L*L*L*iL;
+  L=clamp(dot(c,LW),0.,1.);
+  c+=u_a[11]*1.2*dC*(4.*L*(1.-L));
+  c+=u_a[6]*1.6*dS;
+  L=dot(c,LW);
+  c=mix(vec3(L),c,1.+u_a[3]);
+  float mx=max(c.r,max(c.g,c.b)),mn=min(c.r,min(c.g,c.b));
+  c=mix(vec3(L),c,1.+u_a[8]*clamp(1.-(mx-mn)*1.5,0.,1.));
+  vec2 vc=(p-(u_cell.xy+hc))/hc;float vw=smoothstep(.35,1.25,length(vc));
+  c*=1.-u_a[12]*.65*vw;
+  o=vec4(clamp(c,0.,1.),al);
+}`;
+function glSetup(){
+  const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(o));return o};
+  prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(prog);
+  if(!gl.getProgramParameter(prog,gl.LINK_STATUS)){prog=null;toast('Photo adjustments could not start on this device');return}
+  U={};for(const n of ['u_tex','u_tileOff','u_tileH','u_flipY','u_cell','u_radius','u_center','u_rs','u_imgPt','u_imgSize','u_flip','u_invS','u_sharpR','u_clarR','u_a'])U[n]=gl.getUniformLocation(prog,n);
+  gl.useProgram(prog);gl.uniform1i(U.u_tex,0);
+}
+function makeTex(d,mip){
+  const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,d.width,d.height,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(d.data.buffer,d.data.byteOffset,d.data.length));
+  if(mip)gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,mip?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  return t;
+}
+if(gl){
+  glSetup();
+  cv.addEventListener('webglcontextlost',e=>{e.preventDefault();prog=null;photos.forEach(p=>p.tex=null)});
+  cv.addEventListener('webglcontextrestored',async()=>{glSetup();for(const p of photos.values())await previewTex(p);requestRender()});
+}
+
+/* ---------------- photos ---------------- */
+/* Colour: photos are decoded by the browser with full colour management, drawn into a
+   Display P3 canvas, and handed to WebGL as raw P3 pixels, so wide-gamut colour survives. */
+async function withImg(blob,fn){
+  const u=URL.createObjectURL(blob),im=new Image();
+  try{im.src=u;await im.decode();return await fn(im)}finally{im.src='';URL.revokeObjectURL(u)}
+}
+function drawPix(im,w,h,cs){
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  const x=c.getContext('2d',{colorSpace:cs,willReadFrequently:true})||c.getContext('2d');
+  x.imageSmoothingQuality='high';x.drawImage(im,0,0,w,h);
+  const d=x.getImageData(0,0,w,h);c.width=c.height=1;return d;
+}
+const pixelsOf=(blob,w,h)=>withImg(blob,im=>drawPix(im,w,h,PIXCS));
+const has=(b,str)=>{const n=str.length;outer:for(let i=0;i+n<=b.length;i++){for(let j=0;j<n;j++)if(b[i+j]!==str.charCodeAt(j))continue outer;return true}return false};
+const u16=t=>[...t].map(ch=>'\0'+ch).join('');
+const isP3=b=>has(b,'Display P3')||has(b,u16('Display P3'));
+async function sniff(blob){
+  const b=new Uint8Array(await blob.slice(0,1<<20).arrayBuffer());
+  const fmt=b[0]===0xFF&&b[1]===0xD8?'JPEG':has(b.subarray(4,12),'ftyp')?'HEIC':b[0]===0x89?'PNG':'other';
+  const hdr=has(b,'hdrgm:')||has(b,'urn:iso:std:iso:ts:21496')||has(b,'HDRGainMap')||has(b,'hdrgainmap');
+  return{fmt,hdr,p3:isP3(b)};
+}
+async function previewTex(p){
+  const[pw,ph]=fit(p.w,p.h,PREV),d=await pixelsOf(p.blob,pw,ph);
+  if(gl&&!gl.isContextLost()){if(p.tex)gl.deleteTexture(p.tex);p.tex=makeTex(d,true)}
+}
+/* photos saved by an older version still hold the HDR part: swap in an SDR-only copy for decoding */
+async function loadTex(p){
+  const o=p.blob,s=await sdrCopy(o);
+  if(s!==o){p.blob=s;try{await previewTex(p);return}catch(e){p.blob=o}}
+  await previewTex(p);
+}
+async function importFile(f){
+  const info=await sniff(f).catch(()=>({}));
+  /* the picture itself is always read from a copy with the HDR part switched off (see sdrCopy) */
+  let src=await sdrCopy(f),hw,hh,blob;
+  const prep=s=>withImg(s,async im=>{
+    blob=s;
+    const ow=im.naturalWidth,oh=im.naturalHeight;if(!ow||!oh)throw Error('no size');
+    [hw,hh]=fit(ow,oh,HI);
+    if(hw!==ow||!/jpe?g|heic|heif|png/i.test(f.type||'')){
+      const c=document.createElement('canvas');c.width=hw;c.height=hh;
+      const x=ctx2d(c);x.imageSmoothingQuality='high';x.drawImage(im,0,0,hw,hh);
+      blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.95));c.width=c.height=1;
+      if(!blob)throw Error('could not prepare the photo');
+    }
+  });
+  try{await prep(src)}catch(e){if(src===f)throw e;src=f;await prep(f)}
+  /* read the HDR gain map from the original file, before any resize above could drop it */
+  const gm=await extractGain(f,hw,hh);
+  const p={id:'p'+Date.now().toString(36)+(nextId++),w:hw,h:hh,blob,info,gm,tex:null,stored:false};
+  await previewTex(p);photos.set(p.id,p);return p;
+}
+const newCell=pid=>({pid,z:1,ox:0,oy:0,rot:0,st:0,flip:false,adj:zeroAdj()});
+function setLayout(id){
+  const n=S.cells.length,L=(LAYOUTS[n]||[]).find(l=>l[0]===id)||(LAYOUTS[n]||[])[0];
+  if(!L){S.layout=null;S.tree=null;return}
+  S.layout=L[0];S.tree=toNode(L[1]);
+}
+
+/* ---------------- geometry ---------------- */
+function ratioWH(){const[a,b]=S.ratio.split(':').map(Number);return a/b}
+function layout(W,H){
+  const sh=Math.min(W,H),m=S.margin*sh,g=S.gap*sh,rects=[],divs=[];
+  const walk=(n,x,y,w,h)=>{
+    if(n.leaf!==undefined){rects[n.leaf]=[x,y,w,h];return}
+    if(n.t==='v'){const wa=(w-g)*n.r;walk(n.a,x,y,wa,h);walk(n.b,x+wa+g,y,w-wa-g,h);divs.push({n,t:'v',px:x+wa+g/2,py:y+h/2,x,y,w,h})}
+    else{const ha=(h-g)*n.r;walk(n.a,x,y,w,ha);walk(n.b,x,y+ha+g,w,h-ha-g);divs.push({n,t:'h',px:x+w/2,py:y+ha+g/2,x,y,w,h})}
+  };
+  if(S.tree)walk(S.tree,m,m,W-2*m,H-2*m);
+  return{rects,divs,radius:S.radius*sh};
+}
+function geom(cell,r,p){
+  const th=(cell.rot*90+cell.st)*Math.PI/180,c=Math.cos(th),s=Math.sin(th),ac=Math.abs(c),as=Math.abs(s);
+  const S0=Math.max((r[2]*ac+r[3]*as)/p.w,(r[2]*as+r[3]*ac)/p.h),Sc=S0*cell.z;
+  return{c,s,ac,as,S:Sc,C:[r[0]+r[2]/2,r[1]+r[3]/2]};
+}
+function clampCell(cell,r,p){
+  const g=geom(cell,r,p),bx=(r[2]*g.ac+r[3]*g.as)/2/g.S,by=(r[2]*g.as+r[3]*g.ac)/2/g.S;
+  const mx=Math.max(0,p.w/2-bx),my=Math.max(0,p.h/2-by);
+  cell.ox=clamp(cell.ox,-mx,mx);cell.oy=clamp(cell.oy,-my,my);
+}
+function moveCell(cell,r,p,c0,c1,k){
+  let g=geom(cell,r,p);
+  const v0=[c0[0]-g.C[0],c0[1]-g.C[1]];
+  const q=[p.w/2+cell.ox+(g.c*v0[0]+g.s*v0[1])/g.S,p.h/2+cell.oy+(-g.s*v0[0]+g.c*v0[1])/g.S];
+  cell.z=clamp(cell.z*k,1,8);g=geom(cell,r,p);
+  const v1=[c1[0]-g.C[0],c1[1]-g.C[1]];
+  cell.ox=q[0]-(g.c*v1[0]+g.s*v1[1])/g.S-p.w/2;cell.oy=q[1]-(-g.s*v1[0]+g.c*v1[1])/g.S-p.h/2;
+  clampCell(cell,r,p);
+}
+
+/* ---------------- drawing ---------------- */
+const ZERO=new Float32Array(13);
+function drawCell(r,cell,p,tex,o){
+  const g=geom(cell,r,p),a=o.compare?ZERO:new Float32Array(ADJ.map(x=>cell.adj[x[0]]/100));
+  gl.uniform2f(U.u_tileOff,o.off[0],o.off[1]);gl.uniform1f(U.u_tileH,o.tileH);gl.uniform1f(U.u_flipY,o.flipY);
+  gl.uniform4f(U.u_cell,r[0],r[1],r[2],r[3]);gl.uniform1f(U.u_radius,Math.min(o.radius,r[2]/2,r[3]/2));
+  gl.uniform2f(U.u_center,g.C[0],g.C[1]);gl.uniform2f(U.u_rs,g.c/g.S,g.s/g.S);
+  gl.uniform2f(U.u_imgPt,p.w/2+cell.ox,p.h/2+cell.oy);gl.uniform2f(U.u_imgSize,p.w,p.h);
+  gl.uniform1f(U.u_flip,cell.flip?1:0);gl.uniform1f(U.u_invS,1/g.S);
+  gl.uniform1f(U.u_sharpR,Math.max(.75,o.short/1200));gl.uniform1f(U.u_clarR,.02*Math.min(r[2],r[3]));
+  gl.uniform1fv(U.u_a,a);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+}
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
+let rq=0;function requestRender(){if(!rq)rq=requestAnimationFrame(()=>{rq=0;render()})}
+let L=null;
+function render(){
+  const has=S.cells.length>0;
+  $('frame').hidden=!has;$('empty').hidden=has;$('saveBtn').disabled=!has;
+  if(!has||!gl||!prog||gl.isContextLost()){renderOverlay();return}
+  const W=cv.width,H=cv.height;L=layout(W,H);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);
+  const[r,g,b]=hex(S.bg);gl.disable(gl.SCISSOR_TEST);gl.clearColor(r,g,b,1);gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.useProgram(prog);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.enable(gl.SCISSOR_TEST);
+  S.cells.forEach((c,i)=>{
+    const p=photos.get(c.pid),rc=L.rects[i];if(!p||!p.tex||!rc)return;
+    gl.scissor(Math.floor(rc[0]),Math.floor(H-rc[1]-rc[3]),Math.ceil(rc[2])+1,Math.ceil(rc[3])+1);
+    drawCell(rc,c,p,p.tex,{off:[0,0],tileH:H,flipY:1,radius:L.radius,short:Math.min(W,H),compare:compare&&i===sel});
+  });
+  gl.disable(gl.SCISSOR_TEST);
+  renderOverlay();
+}
+function renderOverlay(){
+  const o=$('ovl');o.innerHTML='';if(!L||!S.cells.length)return;
+  const k=cv.clientWidth/cv.width;
+  if(sel>=0&&L.rects[sel]){const r=L.rects[sel],d=document.createElement('div');d.className='sel'+(swapFrom>=0?' swp':'');Object.assign(d.style,{left:r[0]*k+'px',top:r[1]*k+'px',width:r[2]*k+'px',height:r[3]*k+'px'});o.append(d);
+    if(swapFrom<0){const h=document.createElement('div');h.className='rh';h.innerHTML='<i>↻</i>';h.setAttribute('aria-label','Rotate photo');h.style.left=(r[0]+r[2]/2)*k+'px';h.style.top=(r[1]*k+Math.min(64,r[3]*k/3))+'px';o.append(h)}}
+  L.divs.forEach((dv,i)=>{const d=document.createElement('div');d.className='dv '+dv.t;d.innerHTML='<i></i>';d.dataset.i=i;d.style.left=dv.px*k+'px';d.style.top=dv.py*k+'px';d.setAttribute('aria-label','Divider');o.append(d)});
+}
+function fitCanvas(){
+  const st=$('stage'),cs=getComputedStyle(st),aw=st.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight),ah=st.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);
+  const R=ratioWH();let w=aw,h=w/R;if(h>ah){h=ah;w=h*R}
+  w=Math.floor(w);h=Math.floor(h);const f=$('frame');f.style.width=w+'px';f.style.height=h+'px';
+  const dpr=Math.min(3,window.devicePixelRatio||1);const W=Math.round(w*dpr),H=Math.round(h*dpr);
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
+  render();
+}
+new ResizeObserver(()=>fitCanvas()).observe($('stage'));
+
+/* ---------------- history ---------------- */
+function snap(){return JSON.stringify(S)}
+function commit(){const s=snap();if(hist[hpos]===s)return;hist=hist.slice(0,hpos+1);hist.push(s);if(hist.length>60)hist.shift();hpos=hist.length-1;updUndo();autosave()}
+function restoreSnap(s){S=JSON.parse(s);if(sel>=S.cells.length)sel=-1;swapFrom=-1;fitCanvas();renderPanel();renderCellbar();autosave()}
+function updUndo(){$('undoBtn').disabled=hpos<=0;$('redoBtn').disabled=hpos>=hist.length-1}
+$('undoBtn').onclick=()=>{if(hpos>0){hpos--;restoreSnap(hist[hpos]);updUndo()}};
+$('redoBtn').onclick=()=>{if(hpos<hist.length-1){hpos++;restoreSnap(hist[hpos]);updUndo()}};
+
+/* ---------------- gestures on photos ---------------- */
+const ptrs=new Map();let G=null;
+const TH=()=>8*(cv.width/(cv.clientWidth||1));
+const toCv=e=>{const b=cv.getBoundingClientRect(),k=cv.width/b.width;return[(e.clientX-b.left)*k,(e.clientY-b.top)*k]};
+const pinfo=()=>{const a=[...ptrs.values()];const cx=a.reduce((t,p)=>t+p[0],0)/a.length,cy=a.reduce((t,p)=>t+p[1],0)/a.length;return{c:[cx,cy],d:a.length>1?Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]):0,n:a.length}};
+const cellAt=pt=>L?L.rects.findIndex(r=>r&&pt[0]>=r[0]&&pt[0]<=r[0]+r[2]&&pt[1]>=r[1]&&pt[1]<=r[1]+r[3]):-1;
+const frame=$('frame');
+frame.addEventListener('gesturestart',e=>e.preventDefault());
+frame.addEventListener('pointerdown',e=>{
+  const rhEl=e.target.closest('.rh');
+  if(rhEl&&sel>=0&&L&&L.rects[sel]){e.stopPropagation();try{frame.setPointerCapture(e.pointerId)}catch(_){}
+    const r=L.rects[sel],pt=toCv(e),C=[r[0]+r[2]/2,r[1]+r[3]/2];
+    G={spin:sel,pid:e.pointerId,C,a0:Math.atan2(pt[1]-C[1],pt[0]-C[0]),st0:S.cells[sel].st};return}
+  const dvEl=e.target.closest('.dv');
+  if(dvEl){e.stopPropagation();try{frame.setPointerCapture(e.pointerId)}catch(_){};G={div:L.divs[+dvEl.dataset.i].n,pid:e.pointerId,moved:0};return}
+  try{frame.setPointerCapture(e.pointerId)}catch(_){}
+  ptrs.set(e.pointerId,toCv(e));
+  if(ptrs.size===1){const i=cellAt(toCv(e));G={idx:i,moved:0,t0:Date.now(),last:pinfo()};$('hint').hidden=true}
+  else if(G)G.last=pinfo();
+});
+frame.addEventListener('pointermove',e=>{
+  if(!G)return;
+  if(G.spin!==undefined){if(e.pointerId!==G.pid)return;
+    const pt=toCv(e),a=Math.atan2(pt[1]-G.C[1],pt[0]-G.C[0]),c=S.cells[G.spin];
+    let t=G.st0+(a-G.a0)*180/Math.PI;const tot=c.rot*90+t,nr=Math.round(tot/90)*90;if(Math.abs(tot-nr)<2)t=nr-c.rot*90;
+    c.st=norm(t);const p=photos.get(c.pid),r=L&&L.rects[G.spin];if(p&&r)clampCell(c,r,p);
+    const h=$('hint');h.textContent=Math.round(norm(c.rot*90+c.st))+'°';h.hidden=false;requestRender();return}
+  if(G.div){if(e.pointerId!==G.pid)return;
+    const pt=toCv(e),W=cv.width,H=cv.height,Lw=layout(W,H),d=Lw.divs.find(x=>x.n===G.div);if(!d)return;
+    const g=S.gap*Math.min(W,H);
+    G.div.r=clamp(d.t==='v'?(pt[0]-d.x-g/2)/(d.w-g):(pt[1]-d.y-g/2)/(d.h-g),.12,.88);G.moved++;
+    const rs=layout(W,H).rects;S.cells.forEach((c,i)=>{const p=photos.get(c.pid),r=rs[i];if(p&&r)clampCell(c,r,p)});
+    requestRender();return}
+  if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,toCv(e));
+  const n=pinfo(),i=G.idx;
+  if(i>=0&&n.n===G.last.n&&L){
+    const cell=S.cells[i],p=photos.get(cell.pid),r=L.rects[i];
+    const k=n.n>1&&G.last.d>0?n.d/G.last.d:1;
+    G.moved+=Math.hypot(n.c[0]-G.last.c[0],n.c[1]-G.last.c[1])+Math.abs(k-1)*100;
+    if(p&&r&&G.moved>TH()){moveCell(cell,r,p,G.last.c,n.c,k);requestRender()}
+  }
+  G.last=n;
+});
+function endPtr(e){
+  if(!G)return;
+  if(G.spin!==undefined){if(e.pointerId===G.pid){$('hint').hidden=true;G=null;commit();renderCellbar()}return}
+  if(G.div){if(e.pointerId===G.pid){commit();G=null}return}
+  if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);
+  if(ptrs.size===0){
+    const tap=G.moved<=TH()&&Date.now()-G.t0<400;
+    if(tap)tapCell(G.idx);else commit();
+    G=null;
+  }else G.last=pinfo();
+}
+frame.addEventListener('pointerup',endPtr);frame.addEventListener('pointercancel',endPtr);
+function tapCell(i){
+  if(i<0)return;
+  if(swapFrom>=0){if(i!==swapFrom){const t=S.cells[i];S.cells[i]=S.cells[swapFrom];S.cells[swapFrom]=t;fixAll();commit()}sel=i;swapFrom=-1}
+  else sel=sel===i?-1:i;
+  stOpen=false;renderCellbar();renderPanel();requestRender();
+}
+function fixAll(){if(!L)return;S.cells.forEach((c,i)=>{const p=photos.get(c.pid),r=L.rects[i];if(p&&r)clampCell(c,r,p)})}
+
+/* ---------------- photo picking ---------------- */
+let pickMode='new';
+function pick(mode){pickMode=mode;const f=$('file');f.multiple=mode==='new';f.click()}
+$('pickBtn').onclick=()=>pick('new');$('newBtn').onclick=()=>pick('new');
+$('file').addEventListener('change',async e=>{
+  const list=[...e.target.files];e.target.value='';if(!list.length)return;
+  try{
+    if(pickMode==='new'){
+      if(list.length<2){toast('Pick at least 2 photos');return}
+      if(list.length>4)toast('Using the first 4 photos');
+      toast('Loading photos…');
+      const old=[...photos.values()];
+      const ps=[];for(const f of list.slice(0,4))ps.push(await importFile(f));
+      for(const p of old){if(p.tex&&gl)gl.deleteTexture(p.tex);photos.delete(p.id)}
+      hist=[];hpos=-1;
+      const keep={size:S.size,range:S.range,bg:S.bg,gap:S.gap,margin:S.margin,radius:S.radius,ratio:S.ratio};
+      S={...keep,layout:null,tree:null,cells:ps.map(p=>newCell(p.id))};setLayout(null);sel=-1;swapFrom=-1;
+      $('toast').hidden=true;$('hint').textContent='Pinch or drag to frame · tap a photo to edit it';$('hint').hidden=false;setTimeout(()=>$('hint').hidden=true,4000);
+    }else if(pickMode==='replace'&&sel>=0){
+      const p=await importFile(list[0]);const c=S.cells[sel];c.pid=p.id;c.z=1;c.ox=0;c.oy=0;c.rot=0;c.st=0;c.flip=false;
+    }else if(pickMode==='add'&&S.cells.length<4){
+      const p=await importFile(list[0]);S.cells.push(newCell(p.id));setLayout(null);
+    }
+    fitCanvas();commit();renderCellbar();renderPanel();
+  }catch(err){toast('Could not open that photo. Try another one.')}
+});
+
+/* ---------------- cell tools ---------------- */
+function renderCellbar(){
+  const b=$('cellbar'),row=$('strow');
+  if(sel<0||!S.cells[sel]){b.hidden=true;row.hidden=true;return}
+  const c=S.cells[sel];b.hidden=false;
+  b.innerHTML=[['replace','Replace'],['swap','Swap'],['flip','Flip'],['rot','Rotate 90°'],['st','Angle'],['reset','Reset'],['remove','Remove']]
+    .map(([k,l])=>`<button data-a="${k}" class="${(k==='swap'&&swapFrom>=0)||(k==='st'&&stOpen)?'on':''}"${k==='remove'&&S.cells.length<=2?' disabled':''}>${l}</button>`).join('');
+  row.hidden=!stOpen;
+  if(stOpen)row.innerHTML=slider('st','Angle',-180,180,Math.round(c.st),'°');
+}
+$('cellbar').addEventListener('click',e=>{
+  const a=e.target.closest('[data-a]')?.dataset.a;if(!a||sel<0)return;const c=S.cells[sel];
+  if(a==='replace')return pick('replace');
+  if(a==='swap'){swapFrom=swapFrom>=0?-1:sel;if(swapFrom>=0)toast('Tap the photo to swap with');renderCellbar();requestRender();return}
+  if(a==='flip')c.flip=!c.flip;
+  if(a==='rot'){c.rot=(c.rot+1)%4;c.z=1;c.ox=0;c.oy=0}
+  if(a==='st'){stOpen=!stOpen;renderCellbar();return}
+  if(a==='reset'){Object.assign(c,{z:1,ox:0,oy:0,rot:0,st:0,flip:false})}
+  if(a==='remove'){S.cells.splice(sel,1);sel=-1;setLayout(null);fitCanvas()}
+  fixAll();commit();renderCellbar();renderPanel();requestRender();
+});
+
+/* ---------------- panels ---------------- */
+function slider(k,label,min,max,v,unit=''){
+  return `<div class="sl"><div class="slh"><span>${label}</span><span class="slv${v?' ch':''}" data-reset="${k}" role="button" aria-label="Reset ${label}">${v>0&&min<0?'+':''}${v}${unit}</span></div><input type="range" min="${min}" max="${max}" step="1" value="${v}" data-k="${k}" aria-label="${label}"></div>`;
+}
+function thumb(tree){
+  const rs=[],walk=(n,x,y,w,h)=>{if(n.leaf!==undefined){rs.push([x,y,w,h]);return}if(n.t==='v'){const a=w*n.r;walk(n.a,x,y,a,h);walk(n.b,x+a,y,w-a,h)}else{const a=h*n.r;walk(n.a,x,y,w,a);walk(n.b,x,y+a,w,h-a)}};
+  const R=ratioWH(),W=R>=1?40:40*R,H=R>=1?40/R:40;walk(toNode(tree),(40-W)/2,(40-H)/2,W,H);
+  return `<svg viewBox="0 0 40 40" aria-hidden="true">${rs.map(r=>`<rect x="${r[0]+.8}" y="${r[1]+.8}" width="${Math.max(0,r[2]-1.6)}" height="${Math.max(0,r[3]-1.6)}" rx="1.5" fill="#9a9ca3"/>`).join('')}</svg>`;
+}
+function renderPanel(){
+  document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===tab));
+  const P=$('panel'),n=S.cells.length;
+  if(!n){P.innerHTML='<p class="msg">Pick photos to start.</p>';return}
+  if(tab==='layout'){
+    P.innerHTML=`<div class="lays">${(LAYOUTS[n]||[]).map(([id,t])=>`<button class="lay${S.layout===id?' on':''}" data-l="${id}" aria-label="Layout ${id}">${thumb(t)}</button>`).join('')}</div>
+    <div class="row">${n<4?'<button data-add="1">Add photo</button>':''}<span class="sub" style="margin:0">Drag the white handles to resize.</span></div>`;
+  }else if(tab==='ratio'){
+    P.innerHTML=`<div class="chips">${RATIOS.map(r=>`<button class="chip${S.ratio===r?' on':''}" data-r="${r}">${r}</button>`).join('')}</div>`;
+  }else if(tab==='border'){
+    const bgs=['#ffffff','#000000','#e8e8e8','#f3ead8','#1d1f24'];
+    P.innerHTML=slider('gap','Gap between photos',0,10,Math.round(S.gap*100),'%')+slider('margin','Outer border',0,10,Math.round(S.margin*100),'%')+slider('radius','Corners',0,10,Math.round(S.radius*100),'%')
+     +`<div class="sub">Background (shows only with a gap or border)</div><div class="row">${bgs.map(c=>`<button class="sw${S.bg===c?' on':''}" data-bg="${c}" style="background:${c}" aria-label="Background ${c}"></button>`).join('')}<input type="color" id="bgc" value="${S.bg}" aria-label="Custom background"></div>`;
+  }else{
+    if(sel<0){P.innerHTML='<p class="msg">Tap a photo to adjust it.</p>';return}
+    const a=S.cells[sel].adj,rows=ADJ.map((x,i)=>i<MAIN||moreOpen?slider(x[0],x[1],x[2],100,a[x[0]]):'').join('');
+    P.innerHTML=`<div class="row"><button id="cmp">Hold to compare</button><button data-cp="copy">Copy</button><button data-cp="paste"${clip?'':' disabled'}>Paste</button><button data-cp="reset">Reset</button></div>`
+      +rows+`<button class="more" data-more="1">${moreOpen?'Less':'More: Contrast, Sharpness, Exposure…'}</button>`;
+    const reorder=P.querySelector('.more');if(moreOpen){P.insertBefore(reorder,P.children[1+MAIN])}
+    const cmp=$('cmp');
+    const on=e=>{e.preventDefault();compare=true;requestRender()},off=()=>{if(compare){compare=false;requestRender()}};
+    cmp.addEventListener('pointerdown',on);cmp.addEventListener('pointerup',off);cmp.addEventListener('pointerleave',off);cmp.addEventListener('pointercancel',off);
+  }
+}
+document.querySelector('#tabs').addEventListener('click',e=>{const t=e.target.closest('[data-t]');if(!t)return;tab=t.dataset.t;if(tab==='adjust'&&sel<0&&S.cells.length){sel=0;renderCellbar();requestRender()}renderPanel()});
+function setVal(k,v){
+  if(k==='gap'||k==='margin'||k==='radius'){S[k]=v/100;fixAll()}
+  else if(k==='st'){if(sel>=0){S.cells[sel].st=v;fixAll()}}
+  else if(sel>=0)S.cells[sel].adj[k]=v;
+  requestRender();
+}
+function onInput(e){
+  const t=e.target;if(t.type==='range'){setVal(t.dataset.k,+t.value);const s=t.parentElement.querySelector('.slv');const min=+t.min;s.textContent=(t.value>0&&min<0?'+':'')+t.value+(t.dataset.k==='st'?'°':['gap','margin','radius'].includes(t.dataset.k)?'%':'');s.classList.toggle('ch',+t.value!==0)}
+  else if(t.id==='bgc'){S.bg=t.value;requestRender()}
+}
+for(const id of ['panel','strow']){
+  $(id).addEventListener('input',onInput);
+  $(id).addEventListener('change',e=>{if(e.target.type==='range'||e.target.id==='bgc'){commit();if(e.target.id==='bgc')renderPanel()}});
+  $(id).addEventListener('click',e=>{
+    const r=e.target.closest('[data-reset]');if(r){setVal(r.dataset.reset,0);commit();id==='panel'?renderPanel():renderCellbar();return}
+  });
+}
+$('panel').addEventListener('click',e=>{
+  const T=e.target.closest('button');if(!T)return;
+  if(T.dataset.l){S.layout=T.dataset.l;setLayout(T.dataset.l);fitCanvas();fixAll();commit();renderPanel()}
+  else if(T.dataset.add)pick('add');
+  else if(T.dataset.r){S.ratio=T.dataset.r;fitCanvas();fixAll();commit();renderPanel()}
+  else if(T.dataset.bg){S.bg=T.dataset.bg;requestRender();commit();renderPanel()}
+  else if(T.dataset.more){moreOpen=!moreOpen;renderPanel()}
+  else if(T.dataset.cp&&sel>=0){
+    const c=S.cells[sel];
+    if(T.dataset.cp==='copy'){clip={...c.adj};toast('Adjustments copied');renderPanel()}
+    if(T.dataset.cp==='paste'&&clip){c.adj={...clip};commit();renderPanel();requestRender()}
+    if(T.dataset.cp==='reset'){c.adj=zeroAdj();commit();renderPanel();requestRender()}
+  }
+});
+
+/* ---------------- HDR gain maps ---------------- */
+/* An iPhone HDR photo is a normal (SDR) picture plus a small "gain map" that says how much
+   brighter each area should be on an HDR screen. We pull that map out of each source photo,
+   lay the maps out exactly like the photos, and attach the result to the saved JPEG
+   (ISO 21496-1 metadata + MPF second image, with Ultra HDR XMP for other platforms). */
+const ISO_NS='urn:iso:std:iso:ts:21496:-1\0',XMP_NS='http://ns.adobe.com/xap/1.0/\0';
+const rd=(b,o,n)=>{let v=0;for(let i=0;i<n;i++)v=v*256+b[o+i];return v};
+const sgn=v=>v>0x7fffffff?v-0x100000000:v;
+const fcc=(b,o)=>String.fromCharCode(b[o],b[o+1],b[o+2],b[o+3]);
+const asc=(b,s,e)=>{let t='';for(let i=s;i<e;i++)t+=String.fromCharCode(b[i]);return t};
+const enc=s=>Uint8Array.from(s,ch=>ch.charCodeAt(0));
+function find(b,str,from=0,to=b.length){
+  const c=str.charCodeAt(0),n=str.length;
+  for(let i=b.indexOf(c,from);i>=0&&i+n<=to;i=b.indexOf(c,i+1)){let j=1;while(j<n&&b[i+j]===str.charCodeAt(j))j++;if(j===n)return i}
+  return -1;
+}
+/* ISO 21496-1 gain map metadata (same bytes in a JPEG APP2 segment and, after one version byte, in a HEIC 'tmap' item) */
+function parseIso(b,o,e){
+  if(e-o<5||rd(b,o,2)>0)return null;
+  const fl=b[o+4],nc=fl&0x80?3:1,ch=[];let p=o+5,baseH,altH;
+  const U=()=>{const v=rd(b,p,4);p+=4;return v},I=()=>sgn(U());
+  if(fl&8){
+    const d=U();if(!d)return null;
+    baseH=U()/d;altH=U()/d;
+    for(let c=0;c<nc;c++){const mn=I()/d,mx=I()/d,g=U()/d;I();I();ch.push({min:mn,max:mx,gamma:g})}
+  }else{
+    const f=s=>{const n=s?I():U(),d=U();return d?n/d:NaN};
+    baseH=f(0);altH=f(0);
+    for(let c=0;c<nc;c++){const mn=f(1),mx=f(1),g=f(0);f(1);f(1);ch.push({min:mn,max:mx,gamma:g})}
+  }
+  if(p>e||(fl&4)||!(altH>baseH)||ch.some(c=>!(c.gamma>0)||!isFinite(c.min)||!isFinite(c.max)))return null;
+  return{kind:'iso',ch};
+}
+/* Ultra HDR / Adobe gain map XMP */
+function parseHdrgm(t){
+  const g=(k,d)=>{
+    const m=new RegExp('hdrgm:'+k+'\\s*=\\s*["\']([^"\']+)').exec(t);if(m)return parseFloat(m[1]);
+    const q=new RegExp('<hdrgm:'+k+'>[\\s\\S]*?<rdf:li>([^<]+)').exec(t);return q?parseFloat(q[1]):d};
+  if(/BaseRenditionIsHDR\s*=\s*["']True/i.test(t))return null;
+  const mx=g('GainMapMax',NaN),gm=g('Gamma',1);
+  if(!(mx>0)||!(gm>0))return null;
+  return{kind:'iso',ch:[{min:g('GainMapMin',0),max:mx,gamma:gm}]};
+}
+/* Apple's own gain map: how bright it goes comes from the photo's metadata (Apple's published formula) */
+function appleHeadroom(b){
+  let i=find(b,'HDRGainMapHeadroom');
+  if(i>=0){const m=/HDRGainMapHeadroom\s*(?:=\s*["']|>)\s*([0-9.]+)/.exec(asc(b,i,Math.min(b.length,i+60))),v=m&&parseFloat(m[1]);if(v>=1&&v<=64)return v}
+  i=find(b,'Apple iOS\0');
+  if(i>=0&&b[i+12]===0x4D&&b[i+13]===0x4D){
+    const n=Math.min(rd(b,i+14,2),200);let m33=null,m48=null;
+    for(let k=0;k<n;k++){
+      const e=i+16+k*12;if(e+12>b.length)break;
+      const tag=rd(b,e,2),ty=rd(b,e+2,2);if(tag!==0x21&&tag!==0x30)continue;
+      let v=null;
+      if(ty===10||ty===5){const o=i+rd(b,e+8,4);if(o+8<=b.length){const d=sgn(rd(b,o+4,4));v=d?sgn(rd(b,o,4))/d:null}}
+      else if(ty===11)v=new DataView(b.buffer,b.byteOffset+e+8,4).getFloat32(0);
+      if(tag===0x21)m33=v;else m48=v;
+    }
+    if(m33!=null&&m48!=null&&isFinite(m33)&&isFinite(m48)){
+      const st=m33<1?(m48<=.01?-20*m48+1.8:-.101*m48+1.601):(m48<=.01?-70*m48+3:-.303*m48+2.303);
+      return Math.pow(2,Math.max(st,0));
+    }
+  }
+  return 0;
+}
+/* JPEG: the gain map is a second JPEG stored after the main one */
+function jpegEnd(b,o){
+  if(b[o]!==0xFF||b[o+1]!==0xD8)return -1;
+  let p=o+2;
+  for(;;){
+    if(p+2>b.length||b[p]!==0xFF)return -1;
+    const m=b[p+1];
+    if(m===0xFF){p++;continue}
+    if(m===0xD9)return p+2;
+    if(m===0xD8||m===0x01||(m>=0xD0&&m<=0xD7)){p+=2;continue}
+    if(p+4>b.length)return -1;
+    const len=rd(b,p+2,2);p+=2+len;
+    if(m===0xDA)for(;;){
+      const i=b.indexOf(0xFF,p);if(i<0||i+1>=b.length)return -1;
+      const n=b[i+1];
+      if(n===0||(n>=0xD0&&n<=0xD7)){p=i+2;continue}
+      if(n===0xFF){p=i+1;continue}
+      p=i;break;
+    }
+  }
+}
+function jpegApps(b,o){
+  const out=[];let p=o+2;
+  while(p+4<=b.length&&b[p]===0xFF){
+    const m=b[p+1];if(m===0xDA||m===0xD9)break;
+    const len=rd(b,p+2,2);if(m>=0xE0&&m<=0xEF)out.push({m,s:p+4,e:Math.min(b.length,p+2+len)});
+    p+=2+len;
+  }
+  return out;
+}
+function gainFromJpeg(b){
+  let p=jpegEnd(b,0);if(p<0)return null;
+  for(let k=0;k<8;k++){
+    const s=find(b,'\xFF\xD8\xFF',p);if(s<0)return null;
+    const e=jpegEnd(b,s);if(e<0)return null;
+    let meta=null,apple=false;
+    for(const a of jpegApps(b,s)){
+      if(a.m===0xE2&&find(b,ISO_NS,a.s,a.s+ISO_NS.length)===a.s)meta=parseIso(b,a.s+ISO_NS.length,a.e)||meta;
+      else if(a.m===0xE1){const t=asc(b,a.s,a.e);if(!meta&&t.includes('hdrgm:'))meta=parseHdrgm(t);if(/HDRGainMapVersion|hdrgainmap/.test(t))apple=true}
+    }
+    if(!meta&&apple)meta={kind:'apple',headroom:appleHeadroom(b)};
+    if(meta)return{...meta,blob:new Blob([b.slice(s,e)],{type:'image/jpeg'})};
+    p=e;
+  }
+  return null;
+}
+/* HEIC: the gain map is a hidden extra picture inside the file. Safari will not hand it to a page,
+   so we copy that one picture (and nothing else) into a tiny new HEIC that Safari can open. */
+function boxes(b,s,e){
+  const out=[];let o=s;
+  while(o+8<=e){
+    let z=rd(b,o,4),h=8;const t=fcc(b,o+4);
+    if(z===1){z=rd(b,o+8,8);h=16}else if(z===0)z=e-o;
+    if(z<h||o+z>e)break;
+    out.push({t,o,s:o+h,e:o+z});o+=z;
+  }
+  return out;
+}
+function gainFromHeic(b){
+  const top=boxes(b,0,b.length),ft=top.find(x=>x.t==='ftyp'),mt=top.find(x=>x.t==='meta');if(!ft||!mt)return null;
+  const M=boxes(b,mt.s+4,mt.e),get=t=>M.find(x=>x.t===t);
+  const iinf=get('iinf'),iloc=get('iloc'),iprp=get('iprp'),iref=get('iref'),pitm=get('pitm'),idat=get('idat');
+  if(!iinf||!iloc||!iprp)return null;
+  const items=new Map();
+  {const v=b[iinf.s];
+   for(const x of boxes(b,iinf.s+(v?8:6),iinf.e)){
+     if(x.t!=='infe')continue;const iv=b[x.s];if(iv<2)continue;
+     const w=iv===2?2:4,id=rd(b,x.s+4,w);
+     items.set(id,{id,type:fcc(b,x.s+4+w+2),props:[],ext:[],refs:{},cm:0});
+   }}
+  {const v=b[iloc.s];let p=iloc.s+4;
+   const os=b[p]>>4,ls=b[p]&15,bs=b[p+1]>>4,is=v?b[p+1]&15:0,w=v<2?2:4;p+=2;
+   const n=rd(b,p,w);p+=w;
+   for(let i=0;i<n&&p<iloc.e;i++){
+     const id=rd(b,p,w);p+=w;let cm=0;if(v){cm=rd(b,p,2)&15;p+=2}
+     p+=2;const base=rd(b,p,bs);p+=bs;const ec=rd(b,p,2);p+=2;const it=items.get(id);
+     for(let j=0;j<ec;j++){p+=is;const off=rd(b,p,os);p+=os;const len=rd(b,p,ls);p+=ls;if(it){it.cm=cm;it.ext.push([base+off,len])}}
+   }}
+  if(iref){const v=b[iref.s],w=v?4:2;
+   for(const x of boxes(b,iref.s+4,iref.e)){
+     const from=rd(b,x.s,w),n=rd(b,x.s+w,2),it=items.get(from);if(!it)continue;
+     const to=it.refs[x.t]=it.refs[x.t]||[];for(let i=0;i<n;i++)to.push(rd(b,x.s+w+2+i*w,w));
+   }}
+  const P=boxes(b,iprp.s,iprp.e),ipco=P.find(x=>x.t==='ipco');if(!ipco)return null;
+  const props=boxes(b,ipco.s,ipco.e);
+  for(const a of P.filter(x=>x.t==='ipma')){
+    const v=b[a.s],big=b[a.s+3]&1,w=v<1?2:4;let p=a.s+4;const n=rd(b,p,4);p+=4;
+    for(let i=0;i<n&&p<a.e;i++){
+      const id=rd(b,p,w);p+=w;const c=b[p++],it=items.get(id);
+      for(let j=0;j<c;j++){const ess=b[p]>>7,ix=big?rd(b,p,2)&0x7fff:b[p]&127;p+=big?2:1;if(it&&ix>0&&props[ix-1])it.props.push({ix:ix-1,ess})}
+    }
+  }
+  const data=it=>{
+    if(it.cm>1||!it.ext.length)return null;
+    const parts=[];
+    for(const[o,l]of it.ext){
+      const lim=it.cm===1?(idat?idat.e:-1):b.length,s=it.cm===1?(idat?idat.s+o:-1):o;
+      if(s<0||s>=lim)return null;const e=l?s+l:lim;if(e>lim)return null;
+      parts.push(b.subarray(s,e));
+    }
+    if(parts.length===1)return parts[0];
+    const out=new Uint8Array(parts.reduce((t,x)=>t+x.length,0));let o=0;for(const x of parts){out.set(x,o);o+=x.length}
+    return out;
+  };
+  let gid=0,meta=null;
+  for(const it of items.values()){
+    if(it.type!=='tmap'||!it.refs.dimg||it.refs.dimg.length<2)continue;
+    const d=data(it),m=d&&d[0]===0?parseIso(d,1,d.length):null;
+    if(m){gid=it.refs.dimg[1];meta=m;break}
+  }
+  if(!gid)for(const it of items.values()){
+    if(it.props.some(q=>{const x=props[q.ix];return x.t==='auxC'&&/hdrgainmap/i.test(asc(b,x.s+4,Math.min(x.e,x.s+90)))})){gid=it.id;meta={kind:'apple',headroom:appleHeadroom(b)};break}
+  }
+  const g=items.get(gid);if(!g||!meta)return null;
+  const list=[g];
+  if(g.type==='grid')for(const id of g.refs.dimg||[]){const t=items.get(id);if(!t)return null;list.push(t)}
+  const prim=pitm?items.get(rd(b,pitm.s+4,b[pitm.s]?4:2)):null;
+  const turn=q=>props[q.ix].t==='irot'||props[q.ix].t==='imir';
+  const gp=g.props.filter(q=>props[q.ix].t!=='auxC');
+  if(prim&&prim!==g&&!gp.some(turn))gp.push(...prim.props.filter(turn));
+  const pl=[gp,...list.slice(1).map(t=>t.props)];
+  const used=[...new Set(pl.flat().map(q=>q.ix))];if(used.length>120||list.length>600)return null;
+  const datas=list.map(data);if(datas.some(d=>!d))return null;
+  const W=[],u8=v=>W.push(v&255),u16=v=>{u8(v>>8);u8(v)},u32=v=>{u16(v>>>16);u16(v)},s4=t=>{for(const ch of t)u8(ch.charCodeAt(0))},raw=a=>{for(let i=0;i<a.length;i++)W.push(a[i])};
+  const put32=(at,v)=>{W[at]=v>>>24;W[at+1]=v>>16&255;W[at+2]=v>>8&255;W[at+3]=v&255};
+  const box=(t,fn)=>{const at=W.length;u32(0);s4(t);fn();put32(at,W.length-at)};
+  const locAt=[];
+  raw(b.subarray(ft.o,ft.e));
+  box('meta',()=>{u32(0);
+    box('hdlr',()=>{u32(0);u32(0);s4('pict');u32(0);u32(0);u32(0);u8(0)});
+    box('pitm',()=>{u32(0);u16(1)});
+    box('iloc',()=>{u32(0);u8(0x44);u8(0);u16(list.length);list.forEach((t,i)=>{u16(i+1);u16(0);u16(1);locAt.push(W.length);u32(0);u32(datas[i].length)})});
+    box('iinf',()=>{u32(0);u16(list.length);list.forEach((t,i)=>box('infe',()=>{u8(2);u8(0);u8(0);u8(i?1:0);u16(i+1);u16(0);s4(t.type);u8(0)}))});
+    if(list.length>1)box('iref',()=>{u32(0);box('dimg',()=>{u16(1);u16(list.length-1);for(let i=1;i<list.length;i++)u16(i+1)})});
+    box('iprp',()=>{
+      box('ipco',()=>{for(const ix of used)raw(b.subarray(props[ix].o,props[ix].e))});
+      box('ipma',()=>{u32(0);u32(list.length);pl.forEach((ps,i)=>{u16(i+1);u8(ps.length);for(const q of ps)u8((q.ess<<7)|(used.indexOf(q.ix)+1))})});
+    });
+  });
+  let off=W.length+8;const total=datas.reduce((t,d)=>t+d.length,0)+8;
+  datas.forEach((d,i)=>{put32(locAt[i],off);off+=d.length});
+  u32(total);s4('mdat');
+  return{...meta,blob:new Blob([new Uint8Array(W),...datas],{type:'image/heic'})};
+}
+/* A copy of the photo file with its HDR part switched off, used only for decoding the picture.
+   Some browsers decode an HDR photo "to HDR" and squeeze it back into the canvas, which would make the
+   base picture flatter and then our gain map would brighten it a second time. With the gain map hidden
+   from the decoder, the canvas always gets the plain SDR picture. Same-length edits, original untouched. */
+async function sdrCopy(blob){
+  try{
+    if(!blob||blob.size>120e6)return blob;
+    const b=new Uint8Array(await blob.arrayBuffer());
+    const swap=(str,from,to)=>{let n=0;for(let i=find(b,str,from,to);i>=0;i=find(b,str,i+1,to)){b[i]=0x58;n++}return n};
+    if(b[0]===0xFF&&b[1]===0xD8){
+      const e=jpegEnd(b,0);if(e<0||e>b.length-4||!gainFromJpeg(b))return blob;
+      for(const a of jpegApps(b,0)){
+        if(a.e>e)break;
+        if(a.m===0xE2&&(find(b,'MPF\0',a.s,a.s+4)===a.s||find(b,ISO_NS,a.s,a.s+ISO_NS.length)===a.s))b[a.s]=0x58;
+        else if(a.m===0xE1){swap('hdr-gain-map',a.s,a.e);swap('HDRGainMap/',a.s,a.e)}
+      }
+      const out=new Blob([b.subarray(0,e)],{type:blob.type||'image/jpeg'}),[d0,d1]=await Promise.all([dims(blob),dims(out)]);
+      return d0&&d1&&d0[0]===d1[0]&&d0[1]===d1[1]?out:blob;
+    }
+    if(fcc(b,4)!=='ftyp')return blob;
+    const top=boxes(b,0,b.length),mt=top.find(x=>x.t==='meta');if(!mt)return blob;
+    let n=swap('hdrgainmap',mt.s,mt.e);
+    const M=boxes(b,mt.s+4,mt.e),iinf=M.find(x=>x.t==='iinf'),iref=M.find(x=>x.t==='iref'),pitm=M.find(x=>x.t==='pitm');
+    if(iinf)for(const x of boxes(b,iinf.s+(b[iinf.s]?8:6),iinf.e)){
+      if(x.t!=='infe'||b[x.s]<2)continue;
+      const w=b[x.s]===2?2:4,id=rd(b,x.s+4,w),ty=x.s+4+w+2;
+      if(fcc(b,ty)!=='tmap')continue;
+      /* a standard (ISO) gain map item: make the plain picture the main one again, then hide the item */
+      if(pitm){
+        const pw=b[pitm.s]?4:2;
+        if(rd(b,pitm.s+4,pw)===id){
+          let basePic=0;
+          if(iref){const rw=b[iref.s]?4:2;for(const r of boxes(b,iref.s+4,iref.e))if(r.t==='dimg'&&rd(b,r.s,rw)===id&&rd(b,r.s+rw,2)>0)basePic=rd(b,r.s+rw+2,rw)}
+          if(!basePic)return blob;
+          for(let k=0;k<pw;k++)b[pitm.s+4+k]=(basePic>>>(8*(pw-1-k)))&255;
+        }
+      }
+      b[ty]=0x58;n++;
+    }
+    if(!n)return blob;
+    /* only use the copy if it is still the same picture */
+    const out=new Blob([b],{type:blob.type||'image/heic'}),[d0,d1]=await Promise.all([dims(blob),dims(out)]);
+    return d0&&d1&&d0[0]===d1[0]&&d0[1]===d1[1]?out:blob;
+  }catch(e){return blob}
+}
+const dims=blob=>new Promise(res=>{const u=URL.createObjectURL(blob),im=new Image(),done=v=>{URL.revokeObjectURL(u);res(v)};im.onload=()=>done([im.naturalWidth,im.naturalHeight]);im.onerror=()=>done(null);im.src=u});
+/* The browser colour-manages the gain map picture when it draws it into a canvas, which can shift its
+   numbers (they are data, not colours). WebGL can hand back the stored numbers untouched, so we compare
+   the two readings and, if they differ, return a table that undoes the shift. Turning or flipping the
+   picture does not matter here because only the spread of values is compared. */
+function rawFix(im,w,h,a){
+  const c=document.createElement('canvas');let g=null;
+  try{
+    g=c.getContext('webgl',{antialias:false,depth:false,stencil:false});if(!g)return null;
+    const mx=g.getParameter(g.MAX_TEXTURE_SIZE);if(w>mx||h>mx)return null;
+    g.pixelStorei(g.UNPACK_COLORSPACE_CONVERSION_WEBGL,g.NONE);g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+    const t=g.createTexture();g.bindTexture(g.TEXTURE_2D,t);g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,im);
+    const f=g.createFramebuffer();g.bindFramebuffer(g.FRAMEBUFFER,f);g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,t,0);
+    if(g.checkFramebufferStatus(g.FRAMEBUFFER)!==g.FRAMEBUFFER_COMPLETE)return null;
+    const px=new Uint8Array(w*h*4);g.readPixels(0,0,w,h,g.RGBA,g.UNSIGNED_BYTE,px);
+    if(g.getError())return null;
+    const hm=new Float64Array(256),hr=new Float64Array(256);let n=0;
+    for(let j=0;j<px.length;j+=4){if(px[j+3]===255){hr[px[j+1]]++;n++}hm[a[j+1]]++}
+    if(n!==w*h)return null;
+    return matchLut(hm,hr,n);
+  }catch(e){return null}
+  finally{try{const x=g&&g.getExtension('WEBGL_lose_context');x&&x.loseContext()}catch(e){}c.width=c.height=1}
+}
+/* value v in the first reading -> the value at the same rank in the second; null when they already agree */
+function matchLut(hm,hr,n){
+  const lut=new Uint8Array(256);let cm=0,cr=0,k=0,worst=0;
+  for(let v=0;v<256;v++){
+    const t=cm+hm[v]/2;
+    while(k<255&&cr+hr[k]<=t){cr+=hr[k];k++}
+    lut[v]=k;cm+=hm[v];
+    if(hm[v]>n*.002)worst=Math.max(worst,Math.abs(k-v));
+  }
+  return worst>2?lut:null;
+}
+async function extractGain(file,w,h){
+  try{
+    if(!file||file.size>120e6)return null;
+    const b=new Uint8Array(await file.arrayBuffer());
+    const g=b[0]===0xFF&&b[1]===0xD8?gainFromJpeg(b):fcc(b,4)==='ftyp'?gainFromHeic(b):null;
+    if(!g)return null;
+    if(g.kind==='apple'&&!(g.headroom>0)){g.headroom=2;g.guess=true}
+    const ok=await withImg(g.blob,im=>{const gw=im.naturalWidth,gh=im.naturalHeight;return gw>0&&gh>0&&Math.abs(gw/gh-w/h)<.04*(w/h)});
+    return ok?g:null;
+  }catch(e){return null}
+}
+const gmMax=g=>g.kind==='apple'?Math.log2(Math.max(1,g.headroom)):Math.max(0,...g.ch.map(c=>c.max));
+/* Turn a source gain map's stored values into ours: 0 = no boost, 255 = boost of maxLog stops */
+function gainLuts(g,maxLog){
+  const mk=f=>{const t=new Uint8Array(256);for(let v=0;v<256;v++)t[v]=Math.round(255*clamp(f(v/255),0,maxLog)/maxLog);return t};
+  if(g.kind==='apple'){const H=g.headroom;return[mk(x=>Math.log2(1+(H-1)*(x<.081?x/4.5:Math.pow((x+.099)/1.099,1/.45))))]}
+  return g.ch.map(c=>mk(x=>c.min+(c.max-c.min)*Math.pow(x,1/c.gamma)));
+}
+async function buildGain(W,H){
+  const cells=S.cells.map(c=>({c,p:photos.get(c.pid)}));
+  const maxLog=Math.max(0,...cells.map(x=>x.p&&x.p.gm?gmMax(x.p.gm):0));
+  if(!(maxLog>.05))return null;
+  const k=Math.min(.5,3072/Math.max(W,H)),gw=Math.max(1,Math.round(W*k)),gh=Math.max(1,Math.round(H*k));
+  const gc=document.createElement('canvas');gc.width=gw;gc.height=gh;
+  const x=gc.getContext('2d');if(!x)return null;
+  let fixed=0,guess=0;
+  try{
+    x.fillStyle='#000';x.fillRect(0,0,gw,gh);x.imageSmoothingQuality='high';
+    const Lg=layout(gw,gh);
+    for(let i=0;i<cells.length;i++){
+      const{c,p}=cells[i],r=Lg.rects[i];if(!p||!p.gm||!r)continue;
+      const luts=gainLuts(p.gm,maxLog);
+      const tc=await withImg(p.gm.blob,im=>{
+        const[tw,th]=fit(im.naturalWidth,im.naturalHeight,3072),t=document.createElement('canvas');t.width=tw;t.height=th;
+        const tx=t.getContext('2d',{willReadFrequently:true});tx.drawImage(im,0,0,tw,th);
+        const d=tx.getImageData(0,0,tw,th),a=d.data;let l0=luts[0];
+        if(luts.length===1&&tw===im.naturalWidth&&th===im.naturalHeight){
+          const fx=rawFix(im,tw,th,a);
+          if(fx){const src=l0;l0=new Uint8Array(256);for(let v=0;v<256;v++)l0[v]=src[fx[v]];fixed++}
+        }
+        if(p.gm.guess)guess++;
+        if(luts.length===3){const l1=luts[1],l2=luts[2];for(let j=0;j<a.length;j+=4){a[j]=a[j+1]=a[j+2]=Math.round(.2126*l0[a[j]]+.7152*l1[a[j+1]]+.0722*l2[a[j+2]]);a[j+3]=255}}
+        else for(let j=0;j<a.length;j+=4){a[j]=a[j+1]=a[j+2]=l0[a[j+1]];a[j+3]=255}
+        tx.putImageData(d,0,0);return t;
+      });
+      const g=geom(c,r,p),rad=Math.min(Lg.radius,r[2]/2,r[3]/2);
+      x.save();x.beginPath();
+      if(rad>0&&x.roundRect)x.roundRect(r[0],r[1],r[2],r[3],rad);else x.rect(r[0],r[1],r[2],r[3]);
+      x.clip();
+      x.translate(g.C[0],g.C[1]);x.rotate((c.rot*90+c.st)*Math.PI/180);x.scale(g.S,g.S);x.translate(-(p.w/2+c.ox),-(p.h/2+c.oy));
+      if(c.flip){x.translate(p.w,0);x.scale(-1,1)}
+      x.drawImage(tc,0,0,p.w,p.h);x.restore();tc.width=tc.height=1;
+    }
+    /* average boost over the whole picture, for the info line */
+    let avg=0;
+    try{const sc=document.createElement('canvas');sc.width=sc.height=64;const sx=sc.getContext('2d',{willReadFrequently:true});sx.drawImage(gc,0,0,64,64);
+      const sd=sx.getImageData(0,0,64,64).data;let t=0;for(let j=0;j<sd.length;j+=4)t+=sd[j];avg=t/(64*64*255)*maxLog}catch(e){}
+    const blob=await new Promise(r=>gc.toBlob(r,'image/jpeg',.9));
+    return blob?{blob,maxLog,avg,fixed,guess}:null;
+  }finally{gc.width=gc.height=1}
+}
+function seg(m,parts){
+  const n=parts.reduce((t,x)=>t+x.length,0)+2;if(n>65535)throw Error('segment too long');
+  const o=new Uint8Array(n+2);o[0]=0xFF;o[1]=m;o[2]=n>>8;o[3]=n&255;
+  let p=4;for(const x of parts){o.set(x,p);p+=x.length}
+  return o;
+}
+/* Join the normal JPEG and the gain map JPEG into one HDR JPEG */
+async function hdrJpeg(baseBlob,gainBlob,maxLog){
+  const base=new Uint8Array(await baseBlob.arrayBuffer()),gain=new Uint8Array(await gainBlob.arrayBuffer());
+  if(base[0]!==0xFF||base[1]!==0xD8||gain[0]!==0xFF||gain[1]!==0xD8)throw Error('not a JPEG');
+  const D=1e6,N=Math.round(maxLog*D),v=(N/D).toFixed(6);
+  const u32s=a=>{const o=new Uint8Array(a.length*4),d=new DataView(o.buffer);a.forEach((x,i)=>d.setUint32(i*4,x));return o};
+  const RDF='<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">',END='</rdf:RDF></x:xmpmeta>';
+  const gx=seg(0xE1,[enc(XMP_NS+RDF+`<rdf:Description rdf:about="" xmlns:hdrgm="http://ns.adobe.com/hdr-gain-map/1.0/" hdrgm:Version="1.0" hdrgm:GainMapMin="0" hdrgm:GainMapMax="${v}" hdrgm:Gamma="1" hdrgm:OffsetSDR="0" hdrgm:OffsetHDR="0" hdrgm:HDRCapacityMin="0" hdrgm:HDRCapacityMax="${v}" hdrgm:BaseRenditionIsHDR="False"/>`+END)]);
+  /* version 0,0 · flag 0x40 = apply in the base picture's colour space · base headroom 0 · HDR headroom · min 0 · max · gamma 1 · offsets 0 */
+  const gi=seg(0xE2,[enc(ISO_NS),new Uint8Array([0,0,0,0,0x40]),u32s([0,1,N,D,0,1,N,D,1,1,0,1,0,1])]);
+  const gLen=2+gx.length+gi.length+gain.length-2;
+  const px=seg(0xE1,[enc(XMP_NS+RDF+`<rdf:Description rdf:about="" xmlns:Container="http://ns.google.com/photos/1.0/container/" xmlns:Item="http://ns.google.com/photos/1.0/container/item/" xmlns:hdrgm="http://ns.adobe.com/hdr-gain-map/1.0/" hdrgm:Version="1.0"><Container:Directory><rdf:Seq><rdf:li rdf:parseType="Resource"><Container:Item Item:Semantic="Primary" Item:Mime="image/jpeg"/></rdf:li><rdf:li rdf:parseType="Resource"><Container:Item Item:Semantic="GainMap" Item:Mime="image/jpeg" Item:Length="${gLen}"/></rdf:li></rdf:Seq></Container:Directory></rdf:Description>`+END)]);
+  const pi=seg(0xE2,[enc(ISO_NS),new Uint8Array(4)]);
+  /* Segment order as libultrahdr writes it: SOI · JFIF · Exif · XMP · ICC colour profile · ISO version ·
+     tables · MPF index (last thing before the picture data) · picture data */
+  const head=[],icc=[],rest=[];let p=2,sos=-1;
+  while(p+4<=base.length&&base[p]===0xFF){
+    const m=base[p+1];
+    if(m===0xFF){p++;continue}
+    if(m===0xDA){sos=p;break}
+    const len=rd(base,p+2,2),sg=base.subarray(p,p+2+len),is=t=>find(base,t,p+4,p+4+t.length)===p+4;
+    if(m===0xE0||(m===0xE1&&is('Exif\0')))head.push(sg);
+    else if(m===0xE2&&is('ICC_PROFILE\0'))icc.push(sg);
+    else if(!((m===0xE1&&is(XMP_NS))||(m===0xE2&&(is('MPF\0')||is(ISO_NS)))))rest.push(sg);
+    p+=2+len;
+  }
+  if(sos<0)throw Error('no picture data');
+  const size=a=>a.reduce((t,x)=>t+x.length,0);
+  const mpfAt=2+size(head)+px.length+size(icc)+pi.length+size(rest),pLen=mpfAt+90+base.length-sos;
+  const mp=new Uint8Array(86),d=new DataView(mp.buffer);
+  mp.set(enc('MPF\0MM\0*'));d.setUint32(8,8);d.setUint16(12,3);
+  d.setUint16(14,0xB000);d.setUint16(16,7);d.setUint32(18,4);mp.set(enc('0100'),22);
+  d.setUint16(26,0xB001);d.setUint16(28,4);d.setUint32(30,1);d.setUint32(34,2);
+  d.setUint16(38,0xB002);d.setUint16(40,7);d.setUint32(42,32);d.setUint32(46,50);
+  d.setUint32(54,0x030000);d.setUint32(58,pLen);
+  d.setUint32(74,gLen);d.setUint32(78,pLen-(mpfAt+8));
+  return new Blob([base.subarray(0,2),...head,px,...icc,pi,...rest,seg(0xE2,[mp]),base.subarray(sos),new Uint8Array([0xFF,0xD8]),gx,gi,gain.subarray(2)],{type:'image/jpeg'});
+}
+
+/* ---------------- export ---------------- */
+const mkID=(a,w,h)=>{try{return new ImageData(a,w,h,{colorSpace:PIXCS})}catch(e){return new ImageData(a,w,h)}};
+async function exportImage(long){
+  if(!gl||!prog||gl.isContextLost())throw Error('graphics are not available');
+  const R=ratioWH(),W=R>=1?long:Math.round(long*R),H=R>=1?Math.round(long/R):long;
+  const out=document.createElement('canvas');out.width=W;out.height=H;const ctx=ctx2d(out);
+  if(!ctx)throw Error('too big');
+  ctx.fillStyle=S.bg;ctx.fillRect(0,0,W,H);
+  if(ctx.getImageData(W-1,H-1,1,1).data[3]!==255){out.width=out.height=1;throw Error('too big')}
+  const Lx=layout(W,H),scratch=document.createElement('canvas');scratch.width=TILE;scratch.height=TILE;const sx=scratch.getContext('2d',{colorSpace:PIXCS})||scratch.getContext('2d');
+  const ft=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,ft);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,TILE,TILE,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  const fb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,ft,0);
+  const buf=new Uint8Array(TILE*TILE*4);
+  try{
+    gl.useProgram(prog);gl.disable(gl.BLEND);gl.disable(gl.SCISSOR_TEST);
+    for(let i=0;i<S.cells.length;i++){
+      const c=S.cells[i],p=photos.get(c.pid),r=Lx.rects[i];if(!p||!r)continue;
+      const g=geom(c,r,p),need=Math.min(1,g.S*1.05),[dw,dh]=[Math.max(1,Math.round(p.w*need)),Math.max(1,Math.round(p.h*need))];
+      let pd=await pixelsOf(p.blob,dw,dh);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null);const tex=makeTex(pd,false);pd=null;gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+      const x0=Math.floor(r[0]),y0=Math.floor(r[1]),x1=Math.ceil(r[0]+r[2]),y1=Math.ceil(r[1]+r[3]);
+      for(let ty=y0;ty<y1;ty+=TILE)for(let tx=x0;tx<x1;tx+=TILE){
+        const tw=Math.min(TILE,x1-tx),th=Math.min(TILE,y1-ty);
+        gl.viewport(0,0,tw,th);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+        drawCell(r,c,p,tex,{off:[tx,ty],tileH:th,flipY:0,radius:Lx.radius,short:Math.min(W,H),compare:false});
+        const px=buf.subarray(0,tw*th*4);gl.readPixels(0,0,tw,th,gl.RGBA,gl.UNSIGNED_BYTE,px);
+        sx.clearRect(0,0,tw,th);sx.putImageData(mkID(new Uint8ClampedArray(px.buffer,0,tw*th*4),tw,th),0,0);
+        ctx.drawImage(scratch,0,0,tw,th,tx,ty,tw,th);
+      }
+      gl.deleteTexture(tex);
+      await new Promise(r=>setTimeout(r,0));
+    }
+    if(gl.isContextLost())throw Error('graphics were reset');
+    const blob=await new Promise(r=>out.toBlob(r,'image/jpeg',.92));
+    if(!blob)throw Error('could not encode');
+    return{blob,W,H};
+  }finally{
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.deleteFramebuffer(fb);gl.deleteTexture(ft);
+    scratch.width=scratch.height=1;out.width=out.height=1;requestRender();
+  }
+}
+let result=null,downloads=null,url=null;
+async function makeAndShow(){
+  $('busy').hidden=false;$('busy').textContent='Making image…';$('outImg').hidden=true;$('tip').hidden=true;$('inf').textContent='';
+  $('shareBtn').hidden=true;$('fileBtn').hidden=true;renderSizes();
+  const ps=S.cells.map(c=>photos.get(c.pid)).filter(Boolean),ng=ps.filter(p=>p.gm).length,nh=ps.filter(p=>p.gm||(p.info&&p.info.hdr)).length;
+  renderRange(ng);
+  let r=null,used=S.size;
+  for(const s of SIZES.map(x=>x[1]).filter(x=>x<=S.size).reverse()){try{r=await exportImage(s);used=s;break}catch(e){}}
+  if(!r){$('busy').textContent='Could not make the image on this device. Try a smaller size.';return}
+  /* HDR is an option for now (Standard range is the default until HDR is confirmed on a real iPhone).
+     It lays the photos' gain maps out like the photos and attaches them to the JPEG. Any failure falls back to the normal image. */
+  let hdr=null,why='';const wantHdr=S.range==='hdr';
+  if(ng&&wantHdr){
+    $('busy').textContent='Adding HDR…';
+    try{const g=await buildGain(r.W,r.H);if(g){r.blob=await hdrJpeg(r.blob,g.blob,g.maxLog);hdr=g}else why='these photos carry no extra brightness'}catch(e){why='the HDR step failed on this device'}
+  }
+  result=r;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(r.blob);
+  const o=$('outImg');o.src=url;o.hidden=false;$('busy').hidden=true;$('tip').hidden=false;
+  let outP3=false;try{outP3=isP3(new Uint8Array(await r.blob.slice(0,1<<17).arrayBuffer()))}catch(e){}
+  const tail=hdr?` · HDR (test): up to +${hdr.maxLog.toFixed(1)} stops, average +${hdr.avg.toFixed(2)}, from ${ng} of ${ps.length} photos`+(hdr.guess?' · brightness level estimated':'')+(hdr.fixed?' · gain map values corrected':'')
+    :ng&&!wantHdr?' · Standard range'
+    :ng?` · Standard range (${why})`
+    :nh?` · Standard range (HDR data in ${nh} of ${ps.length} photos could not be read)`:'';
+  $('inf').textContent=`${r.W} × ${r.H} px · ${(r.blob.size/1048576).toFixed(1)} MB · Colour: ${outP3?'Display P3':'sRGB'}`+(used<S.size?' · made smaller to fit this device':'')+tail;
+  const file=new File([r.blob],fname(),{type:'image/jpeg'});result.file=file;
+  let can=false;try{can=!!(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]}))}catch(e){}
+  $('fileBtn').hidden=!(downloads||!ON_CLAUDE);
+  setTip(can);
+}
+/* Where this page runs. On claude.ai the page sits in a locked frame: no share sheet and no plain downloads,
+   but a "downloads" capability. On its own web address (GitHub Pages and the like) the share sheet works. */
+const ON_CLAUDE=!!window.claude||/(^|\.)claude(usercontent)?\.(ai|com)$/i.test(location.hostname);
+const UA=navigator.userAgent||'';
+const IS_SAFARI=/Safari\//.test(UA)&&/Version\//.test(UA)&&!/CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|GSA\/|DuckDuckGo|Chrome\/|Chromium|Android/.test(UA);
+const TOUCH=(navigator.maxTouchPoints||0)>0;
+function setTip(can){
+  $('shareBtn').hidden=!can;
+  const f=!$('fileBtn').hidden;
+  $('tip').textContent=can?'Tap Save Image…, then Save Image'
+    :!IS_SAFARI&&TOUCH?'Long-press save works in Safari. Open this page in Safari'+(f?', or use Save as file.':'.')
+    :TOUCH?'Press and hold the image, then tap Save to Photos':'Right-click the image to save it'+(f?', or use Save as file':'');
+}
+const fname=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return`collage-${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.jpg`};
+function renderSizes(){$('sizes').innerHTML=SIZES.map(([n,s])=>`<button class="chip${S.size===s?' on':''}" data-s="${s}">${n}</button>`).join('')}
+function renderRange(ng){const el=$('range');el.hidden=!ng;el.innerHTML=ng?[['Standard range','sdr'],['HDR (test)','hdr']].map(([n,v])=>`<button class="chip${(S.range==='hdr'?'hdr':'sdr')===v?' on':''}" data-h="${v}">${n}</button>`).join(''):''}
+$('range').addEventListener('click',e=>{const b=e.target.closest('[data-h]');if(!b)return;S.range=b.dataset.h;autosave();makeAndShow()});
+$('sizes').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(!b)return;S.size=+b.dataset.s;autosave();makeAndShow()});
+$('saveBtn').onclick=()=>{$('sheet').hidden=false;makeAndShow()};
+$('doneBtn').onclick=()=>{$('sheet').hidden=true};
+$('shareBtn').onclick=()=>{if(!result)return;try{navigator.share({files:[result.file]}).catch(e=>{if(e&&e.name!=='AbortError')setTip(false)})}catch(e){setTip(false)}};
+$('fileBtn').onclick=()=>{
+  if(!result)return;
+  if(downloads){downloads.save({filename:result.file.name,data:result.blob}).then(()=>toast('Saved as a file')).catch(e=>{if(!e||e.code!=='declined')toast('Could not save the file')});return}
+  /* on its own web address: an ordinary download */
+  try{const a=document.createElement('a');a.href=url;a.download=result.file.name;a.style.display='none';document.body.appendChild(a);a.click();a.remove()}catch(e){toast('Could not save the file')}
+};
+
+/* ---------------- start ---------------- */
+(async()=>{
+  if(!gl){$('empty').querySelector('p').textContent='This browser cannot run the photo editor (WebGL2 is off).';$('pickBtn').disabled=true}
+  try{
+    const s=await idb('kv','readonly',st=>st.get('state'));
+    if(s){
+      const st=JSON.parse(s);
+      for(const c of st.cells){if(photos.has(c.pid))continue;const r=await idb('photos','readonly',x=>x.get(c.pid));if(!r)throw Error('missing');const p={id:c.pid,w:r.w,h:r.h,blob:r.blob,info:r.info,gm:r.gm,tex:null,stored:r.gm!==undefined};if(r.gm===undefined)p.gm=await extractGain(r.blob,r.w,r.h);await loadTex(p);photos.set(p.id,p)}
+      S=st;
+    }
+  }catch(e){}
+  if(S.cells.length&&!S.tree)setLayout(S.layout);
+  fitCanvas();renderPanel();renderCellbar();hist=[snap()];hpos=0;updUndo();
+})();
+try{Promise.resolve(window.claude?.use?.('downloads')).then(d=>{downloads=d||null}).catch(()=>{})}catch(e){}
+}
+</script>
+</body>
+</html>
