@@ -78,7 +78,7 @@ input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--acc)}
 .sw.on{border-color:var(--acc)}
 input[type=color]{width:44px;height:36px;border:0;padding:0;background:none}
 .msg{color:var(--dim);text-align:center;padding:30px 10px}
-#sheet{position:fixed;inset:0;background:#000;z-index:20;display:flex;flex-direction:column;padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
+#sheet{position:fixed;inset:0;background:#000;z-index:20;display:flex;flex-direction:column;padding:10px 10px calc(28px + env(safe-area-inset-bottom))}
 #sheet[hidden]{display:none}
 #sheet img{flex:1;min-height:0;width:100%;object-fit:contain;dynamic-range-limit:no-limit;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}
 #sheet .tip{font-size:16px;font-weight:600;text-align:center;margin:8px 0 2px}
@@ -144,7 +144,7 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
 <script>
 {
 const $=id=>document.getElementById(id);
-const BUILD='2026-12-17.14'; /* bump on every release: the app compares it with the live page to offer an update */
+const BUILD='2026-12-17.15'; /* bump on every release: the app compares it with the live page to offer an update */
 const TILE=2048,HI=6144,PREV=2048;
 const RATIOS=['1:1','4:5','5:4','3:4','4:3','2:3','3:2','9:16','16:9'];
 const SIZES=[['Chat',2048],['Standard',4096],['Max',6144]];
