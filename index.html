@@ -27,7 +27,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 .top .sp{flex:1}
 .ic{width:44px;padding:0;font-size:20px;background:transparent}
 #stage{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;padding:6px 10px}
-#frame{position:relative;touch-action:none;user-select:none;-webkit-user-select:none;transition:transform .28s ease}
+#frame{position:relative;touch-action:none;user-select:none;-webkit-user-select:none}
 #cv{display:block;width:100%;height:100%;border-radius:2px}
 #ovl{position:absolute;inset:0;pointer-events:none}
 .sel{position:absolute;border:2px solid var(--acc);border-radius:3px;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
@@ -144,7 +144,7 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
 <script>
 {
 const $=id=>document.getElementById(id);
-const BUILD='2026-12-17.10'; /* bump on every release: the app compares it with the live page to offer an update */
+const BUILD='2026-12-17.11'; /* bump on every release: the app compares it with the live page to offer an update */
 const TILE=2048,HI=6144,PREV=2048;
 const RATIOS=['1:1','4:5','5:4','3:4','4:3','2:3','3:2','9:16','16:9'];
 const SIZES=[['Chat',2048],['Standard',4096],['Max',6144]];
@@ -398,19 +398,35 @@ function renderOverlay(){
   L.divs.forEach((dv,i)=>{const d=document.createElement('div');d.className='dv '+dv.t;d.innerHTML='<i></i>';d.dataset.i=i;d.style.left=dv.px*k+'px';d.style.top=dv.py*k+'px';d.setAttribute('aria-label','Divider');o.append(d)});
 }
 function fitCanvas(){
-  const st=$('stage'),cs=getComputedStyle(st),aw=st.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight),ah=st.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);
+  /* Size and place the collage for where the layout is heading, not where the dock animation is now, so
+     hiding or showing the tools moves it once, straight to its final spot (no drop-then-bounce). */
+  const st=$('stage'),cs=getComputedStyle(st),aw=st.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight),ah=stageEnd().ah;
   const R=ratioWH();let w=aw,h=w/R;if(h>ah){h=ah;w=h*R}
   w=Math.floor(w);h=Math.floor(h);const f=$('frame');f.style.width=w+'px';f.style.height=h+'px';
+  placeFrame();
+  const dpr=Math.min(3,window.devicePixelRatio||1);const W=Math.round(w*dpr),H=Math.round(h*dpr);
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
+  render();drawGrid();
+}
+/* stage content box: its top now, its current height, and the height it will have once the dock settles */
+function stageEnd(){
+  const st=$('stage'),cs=getComputedStyle(st),pv=parseFloat(cs.paddingTop)+parseFloat(cs.paddingBottom);
+  const dockNow=$('dock').getBoundingClientRect().height,dockEnd=MIN?0:$('dockIn').scrollHeight;
+  return{t:st.getBoundingClientRect().top+parseFloat(cs.paddingTop),cur:st.clientHeight-pv,ah:Math.max(0,st.clientHeight+dockNow-dockEnd-pv)}
+}
+let fAnim=null;
+function placeFrame(){
+  const f=$('frame');if(f.hidden)return;
+  const {t,cur,ah}=stageEnd(),h=parseFloat(f.style.height)||0;
   /* tools hidden: lift the collage so it sits in the middle of the whole screen, not of the area under the top bar */
-  let d=0;if(MIN){const a=$('app').getBoundingClientRect(),t=st.getBoundingClientRect().top+parseFloat(cs.paddingTop);
+  let d=0;if(MIN){const a=$('app').getBoundingClientRect();
     /* Home Screen app in portrait: aim at the middle of the physical screen, status bar included */
     const sa=(navigator.standalone||matchMedia('(display-mode: standalone)').matches)&&innerHeight>innerWidth,top=sa?screen.height-innerHeight:0;
     const mid=sa&&top>=0&&top<=90?innerHeight-screen.height/2:(a.top+a.bottom)/2;
     d=Math.max(0,Math.min((ah-h)/2,t+ah/2-mid))}
-  f.style.transform=d?'translateY('+(-Math.round(d))+'px)':'';
-  const dpr=Math.min(3,window.devicePixelRatio||1);const W=Math.round(w*dpr),H=Math.round(h*dpr);
-  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
-  render();drawGrid();
+  const yEnd=t+(ah-h)/2-d,yFlex=t+(cur-h)/2;let y=yEnd;
+  if(fAnim){const p=Math.min(1,(performance.now()-fAnim.t)/280),e=p<.5?2*p*p:1-Math.pow(-2*p+2,2)/2;y=fAnim.y0+(yEnd-fAnim.y0)*e;if(p>=1)fAnim=null}
+  const k=Math.round(y-yFlex);f.style.transform=k?'translateY('+k+'px)':'';
 }
 /* ---------------- levelling grid (preview only, never saved) ----------------
    Off on every opening, New and Clear. Lines span the whole collage, so one horizontal line crosses every photo
@@ -508,11 +524,16 @@ function tapCell(i){
    tap empty space again, tap a photo, or tap "Show tools" to bring them back. */
 function setMin(v){
   if(v&&!S.cells.length)v=false;
-  if(v===MIN)return;MIN=v;
+  if(v===MIN)return;
+  /* glide the collage from where it is now to its new spot, frame by frame, in step with the dock */
+  const fr=$('frame');if(!fr.hidden&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    fAnim={y0:fr.getBoundingClientRect().top,t:performance.now()};
+    const tick=()=>{placeFrame();if(fAnim)requestAnimationFrame(tick);else fitCanvas()};requestAnimationFrame(tick)}
+  MIN=v;
   if(v){minSel=sel;sel=-1;swapFrom=-1;stOpen=false}
   else if(sel<0&&minSel>=0&&minSel<S.cells.length)sel=minSel;
   $('app').classList.toggle('min',v);$('showBtn').hidden=!v;$('hint').hidden=true;
-  renderCellbar();renderPanel();requestRender();
+  renderCellbar();renderPanel();requestRender();fitCanvas();
 }
 $('showBtn').addEventListener('click',()=>setMin(false));
 {let t0=null;
