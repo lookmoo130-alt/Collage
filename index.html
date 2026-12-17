@@ -83,6 +83,10 @@ input[type=color]{width:44px;height:36px;border:0;padding:0;background:none}
 #busy{flex:1;display:flex;align-items:center;justify-content:center;color:var(--dim)}
 #toast{position:fixed;left:50%;top:60px;transform:translateX(-50%);background:#2b2d31;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:30;max-width:90vw;text-align:center}
 #toast[hidden]{display:none}
+#upd{position:fixed;left:50%;top:58px;transform:translateX(-50%);z-index:25;display:flex;align-items:center;gap:2px;background:var(--acc);color:#111;border-radius:22px;box-shadow:0 2px 12px rgba(0,0,0,.5);max-width:94vw}
+#upd[hidden]{display:none}
+#upd button{background:transparent;color:#111;min-height:40px;font-size:14px;font-weight:650;border-radius:22px}
+#upd #updX{padding:0 12px;font-weight:400}
 input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -130,10 +134,12 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
   <div class="bar"><button class="acc" id="shareBtn" hidden>Save Image…</button><button id="fileBtn" hidden>Save as file</button><button id="doneBtn">Done</button></div>
 </div>
 <div id="toast" hidden></div>
+<div id="upd" hidden><button id="updGo">Update available · Tap to reload</button><button id="updX" aria-label="Not now">✕</button></div>
 
 <script>
 {
 const $=id=>document.getElementById(id);
+const BUILD='2026-12-17.5'; /* bump on every release: the app compares it with the live page to offer an update */
 const TILE=2048,HI=6144,PREV=2048;
 const RATIOS=['1:1','4:5','5:4','3:4','4:3','2:3','3:2','9:16','16:9'];
 const SIZES=[['Chat',2048],['Standard',4096],['Max',6144]];
@@ -1130,6 +1136,22 @@ $('fileBtn').onclick=()=>{
   fitCanvas();renderPanel();renderCellbar();hist=[snap()];hpos=0;updUndo();
 })();
 try{Promise.resolve(window.claude?.use?.('downloads')).then(d=>{downloads=d||null}).catch(()=>{})}catch(e){}
+
+/* ---------------- update check (own web address only) ----------------
+   A Home Screen copy can keep showing an old page. Each time the app opens or comes back, fetch the live page
+   past every cache, read its BUILD, and if it differs show a small bar; one tap reloads onto the new version. */
+{let last=0,newV=null,skip=null;
+ async function check(){
+   if(ON_CLAUDE||!/^https?:$/.test(location.protocol)||Date.now()-last<30000)return;last=Date.now();
+   try{const r=await fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'});if(!r.ok)return;
+     const m=(await r.text()).match(/const BUILD\s*=\s*'([\w.\-]+)'/);
+     if(m&&m[1]!==BUILD&&m[1]!==skip){newV=m[1];$('upd').hidden=false}}catch(e){}
+ }
+ $('updGo').onclick=()=>{$('updGo').textContent='Updating…';setTimeout(()=>location.replace(location.pathname+'?v='+encodeURIComponent(newV||Date.now())),1200)};
+ $('updX').onclick=()=>{skip=newV;$('upd').hidden=true};
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')check()});
+ window.addEventListener('pageshow',e=>{if(e.persisted)check()});
+ setTimeout(check,1500);}
 }
 </script>
 </body>
