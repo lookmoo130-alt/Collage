@@ -88,6 +88,7 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
 <div id="app">
   <header class="top">
     <button id="newBtn">New</button>
+    <button id="clearBtn" disabled>Clear</button>
     <div class="sp"></div>
     <button class="ic" id="undoBtn" aria-label="Undo" disabled>↶</button>
     <button class="ic" id="redoBtn" aria-label="Redo" disabled>↷</button>
@@ -361,7 +362,7 @@ let rq=0;function requestRender(){if(!rq)rq=requestAnimationFrame(()=>{rq=0;rend
 let L=null;
 function render(){
   const has=S.cells.length>0;
-  $('frame').hidden=!has;$('empty').hidden=has;$('saveBtn').disabled=!has;if(!has&&MIN)setMin(false);
+  $('frame').hidden=!has;$('empty').hidden=has;$('saveBtn').disabled=!has;$('clearBtn').disabled=!has;if(!has&&MIN)setMin(false);
   if(!has||!gl||!prog||gl.isContextLost()){renderOverlay();return}
   const W=cv.width,H=cv.height;L=layout(W,H);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);
@@ -486,7 +487,11 @@ function fixAll(){if(!L)return;S.cells.forEach((c,i)=>{const p=photos.get(c.pid)
 /* ---------------- photo picking ---------------- */
 let pickMode='new';
 function pick(mode){pickMode=mode;const f=$('file');f.multiple=mode==='new';f.click()}
-$('pickBtn').onclick=()=>pick('new');$('newBtn').onclick=()=>pick('new');
+$('pickBtn').onclick=()=>pick('new');
+/* Clear: one tap removes every photo and the saved work on this phone; layout, ratio and border stay. Undo brings it back. */
+$('clearBtn').onclick=()=>{if(!S.cells.length)return;
+  S={...S,cells:[],layout:null,tree:null};sel=-1;swapFrom=-1;stOpen=false;minSel=-1;
+  fitCanvas();renderPanel();renderCellbar();commit();toast('Cleared · tap ↶ to undo')};$('newBtn').onclick=()=>pick('new');
 $('file').addEventListener('change',async e=>{
   const list=[...e.target.files];e.target.value='';if(!list.length)return;
   try{
