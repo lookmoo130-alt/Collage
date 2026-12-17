@@ -27,7 +27,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 .top .sp{flex:1}
 .ic{width:44px;padding:0;font-size:20px;background:transparent}
 #stage{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;padding:6px 10px}
-#frame{position:relative;touch-action:none;user-select:none;-webkit-user-select:none}
+#frame{position:relative;touch-action:none;user-select:none;-webkit-user-select:none;transition:transform .28s ease}
 #cv{display:block;width:100%;height:100%;border-radius:2px}
 #ovl{position:absolute;inset:0;pointer-events:none}
 .sel{position:absolute;border:2px solid var(--acc);border-radius:3px;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
@@ -144,7 +144,7 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
 <script>
 {
 const $=id=>document.getElementById(id);
-const BUILD='2026-12-17.9'; /* bump on every release: the app compares it with the live page to offer an update */
+const BUILD='2026-12-17.10'; /* bump on every release: the app compares it with the live page to offer an update */
 const TILE=2048,HI=6144,PREV=2048;
 const RATIOS=['1:1','4:5','5:4','3:4','4:3','2:3','3:2','9:16','16:9'];
 const SIZES=[['Chat',2048],['Standard',4096],['Max',6144]];
@@ -401,13 +401,21 @@ function fitCanvas(){
   const st=$('stage'),cs=getComputedStyle(st),aw=st.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight),ah=st.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);
   const R=ratioWH();let w=aw,h=w/R;if(h>ah){h=ah;w=h*R}
   w=Math.floor(w);h=Math.floor(h);const f=$('frame');f.style.width=w+'px';f.style.height=h+'px';
+  /* tools hidden: lift the collage so it sits in the middle of the whole screen, not of the area under the top bar */
+  let d=0;if(MIN){const a=$('app').getBoundingClientRect(),t=st.getBoundingClientRect().top+parseFloat(cs.paddingTop);
+    /* Home Screen app in portrait: aim at the middle of the physical screen, status bar included */
+    const sa=(navigator.standalone||matchMedia('(display-mode: standalone)').matches)&&innerHeight>innerWidth,top=sa?screen.height-innerHeight:0;
+    const mid=sa&&top>=0&&top<=90?innerHeight-screen.height/2:(a.top+a.bottom)/2;
+    d=Math.max(0,Math.min((ah-h)/2,t+ah/2-mid))}
+  f.style.transform=d?'translateY('+(-Math.round(d))+'px)':'';
   const dpr=Math.min(3,window.devicePixelRatio||1);const W=Math.round(w*dpr),H=Math.round(h*dpr);
   if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
   render();drawGrid();
 }
 /* ---------------- levelling grid (preview only, never saved) ----------------
    Off on every opening, New and Clear. Lines span the whole collage, so one horizontal line crosses every photo
-   at the same height. Even square cells, counted out from the centre lines, which are a little stronger. */
+   at the same height. Dense horizontals (1/12 of the short side) for levelling; verticals every 3rd step so they stay sparse
+   but spread evenly, never one lone line. Counted out from the centre lines, which are a little stronger. */
 function setGrid(v){GRID=v;const b=$('gridBtn');b.setAttribute('aria-pressed',v);$('gridCv').hidden=!v;drawGrid()}
 function drawGrid(){
   const g=$('gridCv');if(!GRID){return}
@@ -418,7 +426,7 @@ function drawGrid(){
     x.strokeStyle='rgba(255,255,255,'+a+')';x.lineWidth=w*d;x.stroke()};
   const snap=v=>Math.round(v)+.5;
   const step=Math.min(W,H)/12,cx=W/2,cy=H/2;
-  for(let k=1;cx-k*step>0;k++){line(snap(cx-k*step),0,snap(cx-k*step),H,.38,1);line(snap(cx+k*step),0,snap(cx+k*step),H,.38,1)}
+  const vs=step*3;for(let k=1;cx-k*vs>1;k++){line(snap(cx-k*vs),0,snap(cx-k*vs),H,.38,1);line(snap(cx+k*vs),0,snap(cx+k*vs),H,.38,1)}
   for(let k=1;cy-k*step>0;k++){line(0,snap(cy-k*step),W,snap(cy-k*step),.38,1);line(0,snap(cy+k*step),W,snap(cy+k*step),.38,1)}
   line(snap(cx),0,snap(cx),H,.75,1.5);line(0,snap(cy),W,snap(cy),.75,1.5);
 }
