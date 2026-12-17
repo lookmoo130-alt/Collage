@@ -144,7 +144,7 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
 <script>
 {
 const $=id=>document.getElementById(id);
-const BUILD='2026-12-17.11'; /* bump on every release: the app compares it with the live page to offer an update */
+const BUILD='2026-12-17.12'; /* bump on every release: the app compares it with the live page to offer an update */
 const TILE=2048,HI=6144,PREV=2048;
 const RATIOS=['1:1','4:5','5:4','3:4','4:3','2:3','3:2','9:16','16:9'];
 const SIZES=[['Chat',2048],['Standard',4096],['Max',6144]];
@@ -430,8 +430,8 @@ function placeFrame(){
 }
 /* ---------------- levelling grid (preview only, never saved) ----------------
    Off on every opening, New and Clear. Lines span the whole collage, so one horizontal line crosses every photo
-   at the same height. Dense horizontals (1/12 of the short side) for levelling; verticals every 3rd step so they stay sparse
-   but spread evenly, never one lone line. Counted out from the centre lines, which are a little stronger. */
+   at the same height. Dense horizontals (1/12 of the short side, counted out from the centre) for levelling; verticals always
+   at sixths of the width, whatever the ratio: two in each half plus a stronger centre line. */
 function setGrid(v){GRID=v;const b=$('gridBtn');b.setAttribute('aria-pressed',v);$('gridCv').hidden=!v;drawGrid()}
 function drawGrid(){
   const g=$('gridCv');if(!GRID){return}
@@ -442,7 +442,7 @@ function drawGrid(){
     x.strokeStyle='rgba(255,255,255,'+a+')';x.lineWidth=w*d;x.stroke()};
   const snap=v=>Math.round(v)+.5;
   const step=Math.min(W,H)/12,cx=W/2,cy=H/2;
-  const vs=step*3;for(let k=1;cx-k*vs>1;k++){line(snap(cx-k*vs),0,snap(cx-k*vs),H,.38,1);line(snap(cx+k*vs),0,snap(cx+k*vs),H,.38,1)}
+  for(const i of [1,2,4,5]){const X=snap(W*i/6);line(X,0,X,H,.38,1)}
   for(let k=1;cy-k*step>0;k++){line(0,snap(cy-k*step),W,snap(cy-k*step),.38,1);line(0,snap(cy+k*step),W,snap(cy+k*step),.38,1)}
   line(snap(cx),0,snap(cx),H,.75,1.5);line(0,snap(cy),W,snap(cy),.75,1.5);
 }
