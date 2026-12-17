@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Collage">
 <meta name="theme-color" content="#0e0f11">
 <title>Collage</title>
-<meta name="claude:search" content="Collage is a phone-first photo collage maker. Pick two to four photos and they fill a 4:5 frame side by side with no white border. Pinch and drag inside each photo to zoom and frame it, drag the dividers to resize, choose from twenty layouts and nine ratios, and adjust each photo's brightness, highlights, shadows, saturation, warmth and more. Saves a full-size image to Photos through the share sheet or a long press, with an optional HDR version that keeps the extra brightness of HDR photos. Dark photo-editor look, like an iPhone collage or photo grid app.">
+<meta name="claude:search" content="Collage is a phone-first photo collage maker. Pick two to four photos and they fill a square 1:1 frame side by side with no white border. Pinch and drag inside each photo to zoom and frame it, drag the dividers to resize, choose from twenty layouts and nine ratios, and adjust each photo's brightness, highlights, shadows, saturation, warmth and more. Saves a full-size image to Photos through the share sheet or a long press, with an optional HDR version that keeps the extra brightness of HDR photos. Dark photo-editor look, like an iPhone collage or photo grid app.">
 <style>
 :root{color-scheme:dark;--bg:#0e0f11;--panel:#17181b;--panel2:#202226;--line:#2c2e33;--ink:#f3f3f1;--dim:#9a9ca3;--acc:#ffc21a;--bad:#ff7a6e}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
@@ -43,6 +43,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 #cellbar button{flex:none;font-size:14px}
 #cellbar button.on{background:var(--ink);color:#111}
 #strow{padding:0 14px 4px}
+.angrow{display:flex;align-items:center;gap:8px;padding:0 0 6px;font-size:14px;color:var(--dim)}
+.angrow input{width:96px;height:40px;font:inherit;font-size:16px;text-align:right;font-variant-numeric:tabular-nums;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:0 10px}
+.angrow button{min-height:40px}
 #dock{display:grid;grid-template-rows:1fr;transition:grid-template-rows .28s ease}
 #dockIn{min-height:0;overflow:hidden;display:flex;flex-direction:column;transition:transform .28s ease}
 #app.min #dock{grid-template-rows:0fr}
@@ -147,7 +150,7 @@ const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const norm=t=>((t+180)%360+360)%360-180;
 const fit=(w,h,max)=>{const k=Math.min(1,max/Math.max(w,h));return[Math.max(1,Math.round(w*k)),Math.max(1,Math.round(h*k))]};
 
-let S={ratio:'4:5',layout:null,tree:null,gap:0,margin:0,radius:0,bg:'#ffffff',cells:[],size:4096};
+let S={ratio:'1:1',layout:null,tree:null,gap:0,margin:0,radius:0,bg:'#ffffff',cells:[],size:4096};
 const photos=new Map();let nextId=1;
 let sel=-1,swapFrom=-1,tab='layout',moreOpen=false,stOpen=false,compare=false,clip=null;
 let MIN=false,minSel=-1;
@@ -488,9 +491,9 @@ function fixAll(){if(!L)return;S.cells.forEach((c,i)=>{const p=photos.get(c.pid)
 let pickMode='new';
 function pick(mode){pickMode=mode;const f=$('file');f.multiple=mode==='new';f.click()}
 $('pickBtn').onclick=()=>pick('new');
-/* Clear: one tap removes every photo and the saved work on this phone; layout, ratio and border stay. Undo brings it back. */
+/* Clear: one tap removes every photo and the saved work on this phone; layout and border stay, ratio goes back to 1:1. Undo brings it back. */
 $('clearBtn').onclick=()=>{if(!S.cells.length)return;
-  S={...S,cells:[],layout:null,tree:null};sel=-1;swapFrom=-1;stOpen=false;minSel=-1;
+  S={...S,cells:[],layout:null,tree:null,ratio:'1:1'};sel=-1;swapFrom=-1;stOpen=false;minSel=-1;
   fitCanvas();renderPanel();renderCellbar();commit();toast('Cleared · tap ↶ to undo')};$('newBtn').onclick=()=>pick('new');
 $('file').addEventListener('change',async e=>{
   const list=[...e.target.files];e.target.value='';if(!list.length)return;
@@ -503,7 +506,7 @@ $('file').addEventListener('change',async e=>{
       const ps=[];for(const f of list.slice(0,4))ps.push(await importFile(f));
       for(const p of old){if(p.tex&&gl)gl.deleteTexture(p.tex);photos.delete(p.id)}
       hist=[];hpos=-1;
-      const keep={size:S.size,range:S.range,bg:S.bg,gap:S.gap,margin:S.margin,radius:S.radius,ratio:S.ratio};
+      const keep={size:S.size,range:S.range,bg:S.bg,gap:S.gap,margin:S.margin,radius:S.radius,ratio:'1:1'};
       S={...keep,layout:null,tree:null,cells:ps.map(p=>newCell(p.id))};setLayout(null);sel=-1;swapFrom=-1;
       $('toast').hidden=true;$('hint').textContent='Pinch or drag to frame · tap a photo to edit it';$('hint').hidden=false;setTimeout(()=>$('hint').hidden=true,4000);
     }else if(pickMode==='replace'&&sel>=0){
@@ -523,7 +526,8 @@ function renderCellbar(){
   b.innerHTML=[['replace','Replace'],['swap','Swap'],['flip','Flip'],['rot','Rotate 90°'],['st','Angle'],['reset','Reset'],['remove','Remove']]
     .map(([k,l])=>`<button data-a="${k}" class="${(k==='swap'&&swapFrom>=0)||(k==='st'&&stOpen)?'on':''}"${k==='remove'&&S.cells.length<=2?' disabled':''}>${l}</button>`).join('');
   row.hidden=!stOpen;
-  if(stOpen)row.innerHTML=slider('st','Angle',-180,180,Math.round(c.st),'°');
+  if(stOpen)row.innerHTML=slider('st','Angle',-180,180,Math.round(c.st),'°')
+    +`<div class="angrow"><span>Type angle</span><button data-neg aria-label="Switch plus or minus">±</button><input id="angIn" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${fmtAng(c)}" aria-label="Angle in degrees"><span>°</span><button data-angset>Set</button></div>`;
 }
 $('cellbar').addEventListener('click',e=>{
   const a=e.target.closest('[data-a]')?.dataset.a;if(!a||sel<0)return;const c=S.cells[sel];
@@ -538,6 +542,21 @@ $('cellbar').addEventListener('click',e=>{
 });
 
 /* ---------------- panels ---------------- */
+/* typed angle: the photo's whole turn in degrees (same number the ↻ handle shows), decimals and minus allowed */
+function fmtAng(c){return String(+norm(c.rot*90+c.st).toFixed(1))}
+function setAng(txt){
+  if(sel<0||!S.cells[sel])return;const c=S.cells[sel];
+  const v=parseFloat(String(txt).replace(',','.').replace(/[\u2212\u2013]/g,'-').replace(/[^0-9.+-]/g,''));
+  if(!isFinite(v)){renderCellbar();return}
+  c.rot=0;c.st=norm(v);const p=photos.get(c.pid),r=L&&L.rects[sel];if(p&&r)clampCell(c,r,p);
+  commit();renderCellbar();requestRender();
+}
+$('strow').addEventListener('change',e=>{if(e.target.id==='angIn')setAng(e.target.value)});
+$('strow').addEventListener('keydown',e=>{if(e.target.id==='angIn'&&e.key==='Enter'){e.preventDefault();e.target.blur()}});
+$('strow').addEventListener('click',e=>{
+  if(e.target.closest('[data-angset]')){const i=$('angIn');if(i)setAng(i.value);return}
+  if(e.target.closest('[data-neg]')){const i=$('angIn');if(!i)return;const v=parseFloat(i.value.replace(',','.'));if(isFinite(v))setAng(String(-v))}
+});
 function slider(k,label,min,max,v,unit=''){
   return `<div class="sl"><div class="slh"><span>${label}</span><span class="slv${v?' ch':''}" data-reset="${k}" role="button" aria-label="Reset ${label}">${v>0&&min<0?'+':''}${v}${unit}</span></div><input type="range" min="${min}" max="${max}" step="1" value="${v}" data-k="${k}" aria-label="${label}"></div>`;
 }
@@ -578,7 +597,7 @@ function setVal(k,v){
   requestRender();
 }
 function onInput(e){
-  const t=e.target;if(t.type==='range'){setVal(t.dataset.k,+t.value);const s=t.parentElement.querySelector('.slv');const min=+t.min;s.textContent=(t.value>0&&min<0?'+':'')+t.value+(t.dataset.k==='st'?'°':['gap','margin','radius'].includes(t.dataset.k)?'%':'');s.classList.toggle('ch',+t.value!==0)}
+  const t=e.target;if(t.type==='range'){setVal(t.dataset.k,+t.value);const s=t.parentElement.querySelector('.slv');const min=+t.min;s.textContent=(t.value>0&&min<0?'+':'')+t.value+(t.dataset.k==='st'?'°':['gap','margin','radius'].includes(t.dataset.k)?'%':'');s.classList.toggle('ch',+t.value!==0);if(t.dataset.k==='st'&&sel>=0&&$('angIn'))$('angIn').value=fmtAng(S.cells[sel])}
   else if(t.id==='bgc'){S.bg=t.value;requestRender()}
 }
 for(const id of ['panel','strow']){
