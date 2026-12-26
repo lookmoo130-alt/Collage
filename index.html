@@ -115,6 +115,7 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
 [data-mode=video] #bar input,[data-mode=video] #panel input[type=range]{height:40px;touch-action:pan-y}
 #vsheet{position:fixed;inset:0;background:var(--bg);z-index:20;display:flex;flex-direction:column;padding:18px 16px calc(22px + env(safe-area-inset-bottom))}
 #vsheet h2{font-size:22px;margin:0 0 4px}
+.alt{display:flex;gap:12px;align-items:center;border-radius:12px;background:var(--panel2);padding:12px 14px;margin:12px 0 0;font-size:15px}.alt svg{width:44px;height:44px;flex:none}.alt p{margin:0}.alt button{display:block;margin-top:8px;background:var(--line)}
 #vsheet .inf{font-size:14px;color:var(--dim);margin:6px 0 0}
 #shBody{flex:1;min-height:0;overflow-y:auto}
 #outVid{width:100%;max-height:56vh;background:#000;display:block;border-radius:4px}
@@ -199,7 +200,7 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
    What differs lives in an engine: photo.js (always loaded) and video.js (loaded the first time a video is chosen). E is the engine in use.
    An engine gives: item(cell), paint(), open(files), leave(), enter() and the names, tabs and ratios it shows. */
 const $=id=>document.getElementById(id);
-const BUILD='2026-12-27.4'; /* bump on every release: the app compares it with the live page to offer an update */
+const BUILD='2026-12-27.5'; /* bump on every release: the app compares it with the live page to offer an update */
 const RATIOS=['1:1','4:5','5:4','3:4','4:3','2:3','3:2','9:16','16:9'];
 const ADJ=[['brightness','Brightness',-100],['highlights','Highlights',-100],['shadows','Shadows',-100],['saturation','Saturation',-100],['warmth','Warmth',-100],
 ['contrast','Contrast',-100],['sharpness','Sharpness',0],['exposure','Exposure',-100],['vibrance','Vibrance',-100],['tint','Tint',-100],['blackpoint','Black Point',-100],['clarity','Clarity',-100],['vignette','Vignette',-100]];
@@ -236,6 +237,7 @@ $('toast').onclick=()=>$('toast').hidden=true;
 const hint=t=>{$('hint').textContent=t||'';$('hint').hidden=!t};
 
 /* ---------------- photos or videos ---------------- */
+function swapCanvas(c){cv=c;L=null;ovlKey=''} /* an engine had to start over with a new canvas */
 function register(e){ENG[e.kind]=e;e.keep={S:{...BLANK,...e.fresh},hist:[],hpos:-1,tab:e.tabs[0],...e.keep}}
 /* Switch to the other kind. The collage left behind stays as it is, undo included, but gives its graphics memory back. */
 function setMode(kind,blank){
@@ -1469,7 +1471,7 @@ const Media = (() => {
 
   /* ---------- one exact frame at a time ---------- */
   class Reader {
-    constructor(clip) { this.c = clip; this.ready = new Map(); this.next = -1; this.want = 0; this.gen = 0; this.buf = null; this.bufAt = 0; this.chain = Promise.resolve(); }
+    constructor(clip) { this.c = clip; this.ready = new Map(); this.next = -1; this.want = 0; this.gen = 0; this.buf = null; this.bufAt = 0; this.lean = false; this.lag = 0; this.chain = Promise.resolve(); }
     keyFor(d) { const v = this.c.video, p = this.c.pts[d], s = this.c.order[d]; let k = -1; for (let i = s; i >= 0; i--) if (v.key[i] && v.pts[i] <= p + 1e-6) { k = i; break; } return Math.max(0, k); }
     reset(k) {
       this.drop(); this.gen++; const gen = this.gen; this.failed = null; this.flushed = false; this.next = k;
@@ -1493,12 +1495,14 @@ const Media = (() => {
       // carry on when the frame is still ahead in this run; start over from the full picture otherwise
       if (!this.dec || this.dec.state !== 'configured' || this.failed || (!this.ready.has(d) && (d < this.want || this.flushed || key > this.next + 4))) { this.want = d; this.reset(key); }
       this.want = d; for (const [k, f] of this.ready) if (k < d) { f.close(); this.ready.delete(k); }
-      const gen = this.gen, t0 = performance.now(); let last = t0;
+      const gen = this.gen, t0 = performance.now(); let last = t0, fed = 0;
       while (!this.ready.has(d)) {
         if (stale?.() || gen !== this.gen) return null;
         if (this.failed) { if (again) throw new Problem('decode', this.failed.message); this.drop(); return this.get(d, stale, true); }
         if (this.top > d || this.flushed) return null; // the frame itself is damaged or missing
-        if (this.next < V.size.length && this.dec.decodeQueueSize < 6) { await this.feed(); last = performance.now(); }
+        /* lean: hand over only as many pieces as this decoder needs before it answers, so few decoded pictures lie waiting */
+        const over = this.next - s - 1, hold = this.lean && over >= this.lag && performance.now() - fed < 60;
+        if (this.next < V.size.length && this.dec.decodeQueueSize < (this.lean ? 1 : 6) && !hold) { if (this.lean && over >= this.lag) this.lag = over + 1; await this.feed(); last = fed = performance.now(); }
         else if (this.next >= V.size.length && !this.flushing) { this.flushing = true; const dec = this.dec; await Promise.race([dec.flush().catch(() => { }), wait(15000)]); this.flushing = false; if (gen === this.gen) this.flushed = true; }
         else { await new Promise(r => { this.wake = r; setTimeout(r, 12); }); if (performance.now() - last > 15000) throw new Problem('decode', 'no answer'); }
       }
@@ -1623,7 +1627,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    Output frame n shows every clip at a + n/fps, so frame 0 is exactly the frame chosen in each clip. */
 const clips=new Map();let nextId=1,N=0,BUSY=false; /* N: the output frame on screen */
 const clipOf=c=>clips.get(c.cid),nameOf=i=>(clipOf(S.cells[i])?.still?'Photo ':'Clip ')+(i+1);
-const me={kind:'video'};
+const me={kind:'video'},vc={level:null,drop:null}; /* vc: for the tests */
 
 /* ---------------- time ---------------- */
 function rateOut(){let b=[30,1];let first=true;S.cells.forEach(c=>{const p=clipOf(c),r=p&&!p.still&&p.rate;if(r&&(first||r[0]/r[1]>b[0]/b[1])){b=r;first=false}});return b[0]/b[1]>60.5?(b[1]===1001?[60000,1001]:[60,1]):b}
@@ -1645,16 +1649,14 @@ function setSync(i,d){
 }
 
 /* ---------------- WebGL ---------------- */
-const cv=$('vcv');
-const gl=cv.getContext('webgl2',{alpha:false,antialias:false,premultipliedAlpha:false,preserveDrawingBuffer:false,powerPreference:'high-performance'});
-let prog=null,U={};
+let cv=null,gl=null,prog=null,U={},conv=null,CU={},strip=null;
 const VS=`#version 300 es
 const vec2 P[3]=vec2[3](vec2(-1.,-1.),vec2(3.,-1.),vec2(-1.,3.));
 void main(){gl_Position=vec4(P[gl_VertexID],0.,1.);}`;
 const FS=`#version 300 es
 precision highp float;
 uniform sampler2D u_tex;
-uniform float u_H;uniform bool u_up;uniform int u_turn;
+uniform float u_H;uniform float u_y0;uniform bool u_up;uniform int u_turn;
 uniform vec4 u_cell;uniform float u_radius;uniform vec2 u_center;uniform vec2 u_rs;uniform vec2 u_imgPt;uniform vec2 u_imgSize;
 uniform float u_flip;uniform float u_invS;uniform float u_sharpR;uniform float u_clarR;uniform bool u_plain;
 uniform float u_a[13];
@@ -1665,7 +1667,7 @@ vec2 toUV(vec2 p){vec2 v=p-u_center;vec2 q=u_imgPt+vec2(u_rs.x*v.x+u_rs.y*v.y,-u
 vec3 at(vec2 uv){return texture(u_tex,turn(uv)).rgb;}
 float lt(vec2 uv){return dot(at(uv),LW);}
 void main(){
-  vec2 p=vec2(gl_FragCoord.x,u_up?gl_FragCoord.y:u_H-gl_FragCoord.y);
+  vec2 p=vec2(gl_FragCoord.x,u_up?gl_FragCoord.y+u_y0:u_H-gl_FragCoord.y);
   vec2 hc=u_cell.zw*.5;vec2 d=abs(p-(u_cell.xy+hc))-hc+vec2(u_radius);
   float sd=length(max(d,0.))+min(max(d.x,d.y),0.)-u_radius;
   float al=u_radius>0.?clamp(.5-sd,0.,1.):step(sd,0.);if(al<=0.)discard;
@@ -1698,26 +1700,48 @@ void main(){
   c*=1.-u_a[12]*.65*vw;
   o=vec4(clamp(c,0.,1.),al);
 }`;
-function glSetup(){
+/* second step of the low-memory way: a strip of the finished picture becomes the brightness and colour bytes that video is made of (BT.709), four to a pixel */
+const FS2=`#version 300 es
+precision highp float;precision highp int;
+uniform highp sampler2D u_src;uniform int u_w;uniform bool u_uv;
+out vec4 o;
+const vec3 LW=vec3(.2126,.7152,.0722);
+vec3 at(int x,int y){return texelFetch(u_src,ivec2(min(x,u_w-1),y),0).rgb;}
+float Y(vec3 c){return(16.+219.*dot(c,LW))/255.;}
+vec2 UV(int x,int y){vec3 c=(at(x,y)+at(x+1,y)+at(x,y+1)+at(x+1,y+1))*.25;float l=dot(c,LW);return(128.+224.*vec2((c.b-l)/1.8556,(c.r-l)/1.5748))/255.;}
+void main(){int x=int(gl_FragCoord.x)*4,y=int(gl_FragCoord.y);o=u_uv?vec4(UV(x,y*2),UV(x+2,y*2)):vec4(Y(at(x,y)),Y(at(x+1,y)),Y(at(x+2,y)),Y(at(x+3,y)));}`;
+function program(fs){
   const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(o));return o};
-  prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(prog);
-  if(!gl.getProgramParameter(prog,gl.LINK_STATUS)){prog=null;toast('The picture engine could not start on this device',8000);return}
-  U={};for(const n of ['u_tex','u_H','u_up','u_turn','u_cell','u_radius','u_center','u_rs','u_imgPt','u_imgSize','u_flip','u_invS','u_sharpR','u_clarR','u_plain','u_a'])U[n]=gl.getUniformLocation(prog,n);
+  const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,VS));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(p);return gl.getProgramParameter(p,gl.LINK_STATUS)?p:null;
+}
+function glSetup(){
+  conv=strip=null;prog=program(FS);if(!prog){toast('The picture engine could not start on this device',8000);return}
+  U={};for(const n of ['u_tex','u_H','u_y0','u_up','u_turn','u_cell','u_radius','u_center','u_rs','u_imgPt','u_imgSize','u_flip','u_invS','u_sharpR','u_clarR','u_plain','u_a'])U[n]=gl.getUniformLocation(prog,n);
   gl.useProgram(prog);gl.uniform1i(U.u_tex,0);
 }
-if(gl){
+const forgetTextures=()=>clips.forEach(c=>{c.tex=null;c.on=-1});
+function openGL(c){
+  cv=c;gl=c.getContext('webgl2',{alpha:false,antialias:false,premultipliedAlpha:false,preserveDrawingBuffer:false,powerPreference:'high-performance'});prog=null;if(!gl)return;
   glSetup();
-  cv.addEventListener('webglcontextlost',e=>{e.preventDefault();prog=null;clips.forEach(c=>{c.tex=null;c.on=-1})});
-  cv.addEventListener('webglcontextrestored',()=>{glSetup();if(E===me)seek(N)});
+  c.addEventListener('webglcontextlost',e=>{e.preventDefault();if(c!==cv)return;prog=conv=strip=null;forgetTextures()});
+  c.addEventListener('webglcontextrestored',()=>{if(c!==cv)return;glSetup();if(E===me)seek(N)});
+}
+openGL($('vcv'));
+const lostGL=()=>!prog||gl.isContextLost();
+/* after a graphics reset: let go of everything, wait for the browser to bring the graphics back, and otherwise start with a new canvas. The collage itself lives in S and is not touched */
+async function recover(){
+  tidy();clips.forEach(c=>c.reader.drop());for(let i=0;i<40&&lostGL();i++)await wait(100);
+  if(lostGL()){const c=document.createElement('canvas');c.id='vcv';c.setAttribute('aria-label','Collage preview');c.hidden=cv.hidden;cv.replaceWith(c);forgetTextures();openGL(c);me.cv=c;if(E===me)swapCanvas(c)}
+  await wait(800);
 }
 /* A 48 x 48 summary of a picture. mapGL reads the graphics chip's own pixels, so it does not lean on the browser calls it is used to check. */
 const MN=48;
-function mapGL(W,H,topFirst){
-  const o=new Float32Array(MN*MN*3),rows=Math.max(1,Math.floor(H/MN/4)),buf=new Uint8Array(W*4);
-  for(let j=0;j<MN;j++){let n=0;for(let q=0;q<4;q++){const y=Math.min(H-1,Math.floor(j*H/MN+(q+.5)*rows));gl.readPixels(0,topFirst?y:H-1-y,W,1,gl.RGBA,gl.UNSIGNED_BYTE,buf);n++;
-    for(let i=0;i<MN;i++){const a=Math.floor(i*W/MN),b=Math.max(a+1,Math.floor((i+1)*W/MN));let r=0,g=0,l=0;for(let x=a;x<b;x++){r+=buf[x*4];g+=buf[x*4+1];l+=buf[x*4+2]}const k=(j*MN+i)*3;o[k]+=r/(b-a)/4;o[k+1]+=g/(b-a)/4;o[k+2]+=l/(b-a)/4}}}
-  return o;
+function mapper(W,H){ /* which rows to read, and what to do with each */
+  const o=new Float32Array(MN*MN*3),n=Math.max(1,Math.floor(H/MN/4)),rows=[];for(let j=0;j<MN;j++)for(let q=0;q<4;q++)rows.push([Math.min(H-1,Math.floor(j*H/MN+(q+.5)*n)),j]);
+  const add=(j,buf)=>{for(let i=0;i<MN;i++){const a=Math.floor(i*W/MN),b=Math.max(a+1,Math.floor((i+1)*W/MN));let r=0,g=0,l=0;for(let x=a;x<b;x++){r+=buf[x*4];g+=buf[x*4+1];l+=buf[x*4+2]}const k=(j*MN+i)*3;o[k]+=r/(b-a)/4;o[k+1]+=g/(b-a)/4;o[k+2]+=l/(b-a)/4}};
+  return{o,rows,add};
 }
+function mapGL(W,H,topFirst){const m=mapper(W,H),buf=new Uint8Array(W*4);for(const[y,j]of m.rows){gl.readPixels(0,topFirst?y:H-1-y,W,1,gl.RGBA,gl.UNSIGNED_BYTE,buf);m.add(j,buf)}return m.o}
 function map2D(f){
   const w=f.displayWidth,h=f.displayHeight,k=Math.max(MN*4,Math.min(768,w,h)),c=document.createElement('canvas');c.width=c.height=k;const x=c.getContext('2d',{alpha:false,willReadFrequently:true});x.imageSmoothingQuality='high';x.drawImage(f,0,0,k,k);
   const d=x.getImageData(0,0,k,k).data,o=new Float32Array(MN*MN*3),n=new Float32Array(MN*MN);for(let y=0;y<k;y++)for(let i=0;i<k;i++){const q=Math.floor(y*MN/k)*MN+Math.floor(i*MN/k),p=(y*k+i)*4;n[q]++;o[q*3]+=d[p];o[q*3+1]+=d[p+1];o[q*3+2]+=d[p+2]}
@@ -1778,7 +1802,7 @@ async function pump(c){ /* one frame at a time per clip: a long jump first shows
     const g=c.goal,k=c.reader.cost(g);
     if(k.n>10&&k.key!==c.on&&k.key<g){const f=await c.reader.frame(k.key);if(f&&prog){upload(c,f,true);c.on=k.key;requestRender()}else f?.close();if(c.goal!==g)continue}
     const f=await c.reader.frame(g);if(f&&prog)upload(c,f,true);else f?.close();c.on=g;requestRender();
-  }}catch(e){console.error(e);c.on=c.goal;toast(explain(e,c.name),6000)}finally{c.busy=false}
+  }}catch(e){console.error(e);c.on=c.goal;toast(explain(e,c.name),6000)}finally{c.busy=false;setTimeout(()=>{if(!BUSY&&!PLAY&&E===me)requestRender()},150)} /* drawn once more: WebKit can leave the last drawing after a graphics reset unshown */
 }
 const settled=async()=>{while([...clips.values()].some(c=>c.busy))await wait(5)};
 
@@ -1827,9 +1851,9 @@ function fitTree(tree){
 }
 function refit(){if(S.ratio!=='fit'||!S.tree||!S.cells.length)return false;const o=S.fitR;S.fitR=fitTree(S.tree);return Math.abs(o-S.fitR)>1e-6||!o}
 /* The size at which no clip loses a pixel: every visible source pixel gets at least one pixel of its own. */
-function fullSize(moving){ /* moving: count the clips only, not the photos beside them */
+function fullSize(which){ /* which: only these count, for example the clips and not the photos beside them */
   const R=ratioWH(),W=1000*Math.max(1,R),H=W/R,rs=layout(W,H).rects;let k=0;
-  S.cells.forEach((c,i)=>{const p=clipOf(c);if(p&&rs[i]&&!(moving&&p.still))k=Math.max(k,1/geom(c,rs[i],p).S)});
+  S.cells.forEach((c,i)=>{const p=clipOf(c);if(p&&rs[i]&&(!which||which(p,i)))k=Math.max(k,1/geom(c,rs[i],p).S)});
   const up=x=>Math.max(16,Math.ceil((x-.02)/2)*2);return[up(W*k),up(H*k)];
 }
 /* how much of clip i falls outside its cell: x at the sides, y at top and bottom, any in area; px = most source pixels lost along one side */
@@ -1857,12 +1881,12 @@ function drawCell(r,cell,p,o){
   gl.uniform1i(U.u_plain,a.every(v=>v===0)?1:0);gl.uniform1fv(U.u_a,a);
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,p.tex);gl.drawArrays(gl.TRIANGLES,0,3);
 }
-function paint(W,H,exact,up){
-  L=layout(W,H,exact);gl.viewport(0,0,W,H);
+function paint(W,H,exact,up,part){ /* part {y,h}: only these rows of the picture, for the low-memory way */
+  const y0=part?part.y:0,h=part?part.h:H;L=layout(W,H,exact);gl.viewport(0,0,W,h);
   const[r,g,b]=hex(S.bg);gl.disable(gl.SCISSOR_TEST);gl.clearColor(r,g,b,1);gl.clear(gl.COLOR_BUFFER_BIT);
-  gl.useProgram(prog);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);gl.enable(gl.SCISSOR_TEST);
-  S.cells.forEach((c,i)=>{const p=clipOf(c),rc=L.rects[i];if(!p||!p.tex||!rc)return;
-    gl.uniform1i(U.u_up,up?1:0);gl.scissor(Math.floor(rc[0]),Math.floor(up?rc[1]:H-rc[1]-rc[3]),Math.ceil(rc[2])+1,Math.ceil(rc[3])+1);
+  gl.useProgram(prog);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);gl.enable(gl.SCISSOR_TEST);gl.uniform1f(U.u_y0,y0);
+  S.cells.forEach((c,i)=>{const p=clipOf(c),rc=L.rects[i];if(!p||!p.tex||!rc||rc[1]>y0+h||rc[1]+rc[3]<y0-1)return;
+    gl.uniform1i(U.u_up,up?1:0);gl.scissor(Math.floor(rc[0]),Math.floor(up?rc[1]:H-rc[1]-rc[3])-y0,Math.ceil(rc[2])+1,Math.ceil(rc[3])+1);
     drawCell(rc,c,p,{H,radius:L.radius,short:Math.min(W,H),compare:!exact&&compare&&i===sel,exact})});
   gl.disable(gl.SCISSOR_TEST);
 }
@@ -1913,11 +1937,39 @@ function bitrateFor(W,H,fps,kind){ /* never leaner than the clips themselves */
    ("Canvas has no frame", WebKit bug 255988), and WebKit on Linux makes it upside down. So the picture can also go through an ordinary
    canvas, or as plain pixels, which needs no canvas at all. Whatever is used, the first encoded picture is decoded and compared. */
 const SAFARI=/AppleWebKit/.test(navigator.userAgent)&&!/Chrome|Chromium|Android/.test(navigator.userAgent);
-const WAYS=SAFARI?['copy','pixels','direct','direct flipped']:['direct','copy','pixels','direct flipped'];
-let way=0,mid=null,raw=null;
+const PROVEN=3840*4320,big=(W,H)=>W*H>PROVEN; /* the largest picture seen to finish on a real iPhone the ordinary way */
+/* 'planes' is the low-memory way: the picture is drawn in strips and only its video bytes are kept, 1.5 per pixel, in place of several whole pictures at 4 per pixel */
+const waysFor=(W,H,lv)=>lv||SAFARI&&big(W,H)?['planes','copy','pixels','direct','direct flipped']:SAFARI?['copy','pixels','planes','direct','direct flipped']:['direct','copy','pixels','planes','direct flipped'];
+const levelFor=(W,H)=>vc.level??(SAFARI&&big(W,H)?1:0);
+let way='',mid=null,raw=null,nv=null;const wayAt=new Map(); /* the way that passed the trial, by size */
 const msg=e=>String(e?.info||e?.message||e||'').slice(0,120);
-function handOver(W,H,how,at){ /* the collage, painted now, as one video frame; everything happens in one go, before the browser can clear the canvas */
-  const up=how==='pixels'||how==='direct flipped';paint(W,H,true,up);at.mark?.();
+/* the page's own canvas: as large as the picture when it carries the picture, tiny when it does not */
+function room(how,W,H){if(how==='planes')W=H=16;if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}if(gl.drawingBufferWidth!==W||gl.drawingBufferHeight!==H)throw lostGL()?new Media.Problem('graphics'):new Media.Problem('canvas')}
+function getStrip(W,H,lv){
+  if(strip?.W===W&&strip.H===H&&strip.lv===lv)return strip;dropStrip();conv??=program(FS2);if(!conv)throw Error('strip program');for(const n of['u_src','u_w','u_uv'])CU[n]=gl.getUniformLocation(conv,n);
+  const w4=Math.ceil(W/4),h=Math.min(H,Math.max(64,Math.floor((lv>1?2.1e6:4.2e6)/W/2)*2)),make=(w,h)=>{const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,w,h);for(const f of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,f,gl.NEAREST);
+    const fb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);const ok=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;gl.bindFramebuffer(gl.FRAMEBUFFER,null);if(!ok)throw Error('strip');return{t,fb}};
+  strip={W,H,lv,h,w4,stride:w4*4,rgb:make(W,h),out:make(w4,h)};return strip;
+}
+function dropStrip(){if(strip&&!lostGL())for(const x of[strip.rgb,strip.out]){gl.deleteTexture(x.t);gl.deleteFramebuffer(x.fb)}strip=null}
+const drawMark=(m,y0)=>{gl.enable(gl.SCISSOR_TEST);gl.scissor(m[0],m[1]-y0,m[2],m[3]);gl.clearColor(m[4],m[5],m[6],1);gl.clear(gl.COLOR_BUFFER_BIT);gl.disable(gl.SCISSOR_TEST)};
+function planes(W,H,at,lv){
+  const s=getStrip(W,H,lv),size=s.stride*H*3/2,m=at.map?mapper(W,H):null,row=m&&new Uint8Array(W*4);if(nv?.length!==size)nv=new Uint8Array(size);while(gl.getError()&&!gl.isContextLost());
+  for(let y=0;y<H;y+=s.h){
+    const h=Math.min(s.h,H-y);gl.bindFramebuffer(gl.FRAMEBUFFER,s.rgb.fb);paint(W,H,true,true,{y,h});if(at.mark)drawMark(at.mark,y);
+    if(m)for(const[r,j]of m.rows)if(r>=y&&r<y+h){gl.readPixels(0,r-y,W,1,gl.RGBA,gl.UNSIGNED_BYTE,row);m.add(j,row)}
+    gl.bindFramebuffer(gl.FRAMEBUFFER,s.out.fb);gl.useProgram(conv);gl.disable(gl.BLEND);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,s.rgb.t);gl.uniform1i(CU.u_src,0);gl.uniform1i(CU.u_w,W);
+    gl.uniform1i(CU.u_uv,0);gl.viewport(0,0,s.w4,h);gl.drawArrays(gl.TRIANGLES,0,3);gl.readPixels(0,0,s.w4,h,gl.RGBA,gl.UNSIGNED_BYTE,nv,y*s.stride);
+    gl.uniform1i(CU.u_uv,1);gl.viewport(0,0,s.w4,h/2);gl.drawArrays(gl.TRIANGLES,0,3);gl.readPixels(0,0,s.w4,h/2,gl.RGBA,gl.UNSIGNED_BYTE,nv,s.stride*H+y/2*s.stride);
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);if(gl.getError()||gl.isContextLost())throw Error('strips could not be read');
+  const o={timestamp:at.t,duration:at.d,format:'NV12',codedWidth:W,codedHeight:H,colorSpace:{primaries:'bt709',transfer:'bt709',matrix:'bt709',fullRange:false}};
+  if(s.stride!==W)o.layout=[{offset:0,stride:s.stride},{offset:s.stride*H,stride:s.stride}];
+  return{f:new VideoFrame(nv,o),map:m&&m.o};
+}
+function handOver(W,H,how,at,lv){ /* the collage, painted now, as one video frame; everything happens in one go, before the browser can clear the canvas */
+  if(how==='planes')return planes(W,H,at,lv);
+  const up=how==='pixels'||how==='direct flipped';paint(W,H,true,up);if(at.mark)drawMark(at.mark,0);
   const map=at.map?mapGL(W,H,up):null,t={timestamp:at.t,duration:at.d};let f;
   if(how==='copy'){
     if(!mid||mid.width!==W||mid.height!==H){mid??=document.createElement('canvas');mid.width=W;mid.height=H}
@@ -1928,10 +1980,15 @@ function handOver(W,H,how,at){ /* the collage, painted now, as one video frame; 
   }else f=new VideoFrame(cv,t);
   return{f,map};
 }
-const tidy=()=>{if(mid){mid.width=mid.height=1;mid=null}raw=null};
+const tidy=()=>{if(mid){mid.width=mid.height=1;mid=null}raw=nv=null;dropStrip();if(cv.width>16&&BUSY)cv.width=cv.height=16};
+/* Before the next picture is made: how many may still be on their way. Large pictures go one at a time; `held` grows only when this encoder wants more before it answers */
+function pacer(enc,W,H,lv,done,check){
+  const few=lv?0:SAFARI&&W*H>8.4e6?1:3;let held=1;
+  return async sent=>{while(enc.encodeQueueSize>few){check();await wait(2)}if(!lv)return;for(let t=performance.now();sent-done()>held;){check();if(performance.now()-t>250){held++;t=performance.now()}await wait(2)}};
+}
 /* The trial before saving: a dozen real pictures of this collage, at the real size, down the real path, and the first one is looked at again.
    It answers false only when the encoder or the picture is really wrong, and notes why. */
-const tried=new Map(),why=new Map();let trials=Promise.resolve();
+const tried=new Map(),why=new Map(),shaky=new Set();let trials=Promise.resolve();
 function trial(cfg){const r=trials.then(()=>trialNow(cfg));trials=r.catch(()=>{});return r}
 async function trialNow(cfg){
   const id=[cfg.codec,cfg.width,cfg.height,Math.round(cfg.framerate)].join();if(tried.has(id))return tried.get(id);if($('vsheet').hidden)return false;
@@ -1939,23 +1996,24 @@ async function trialNow(cfg){
   try{
     if(!(await VideoEncoder.isConfigSupported(cfg)).supported)note='not offered';
     else{
-      cv.width=W;cv.height=H;if(gl.drawingBufferWidth!==W||gl.drawingBufferHeight!==H)throw Error('canvas too large');
-      for(let n=0;n<WAYS.length&&!ok;n++){
-        const w=(way+n)%WAYS.length,r=await trialWay(cfg,W,H,WAYS[w]);if($('vsheet').hidden)return false;
-        if(r.ok){ok=true;way=w}else{note+=(note?', ':'')+WAYS[w]+': '+r.note;if(r.stall)break}
+      const lv=levelFor(W,H),list=waysFor(W,H,lv);if(list.includes(way)&&!lv)list.unshift(...list.splice(list.indexOf(way),1));
+      for(const w of list){
+        const r=await trialWay(cfg,W,H,w,lv);if($('vsheet').hidden)return false;
+        if(r.ok){ok=true;way=w;wayAt.set(W+'×'+H,w);break}note+=(note?', ':'')+w+': '+r.note;if(r.stall||lostGL())break;
       }
+      if(lostGL()){shaky.add(id);await recover()}
     }
   }catch(e){note+=(note?', ':'')+msg(e)}
-  tidy();why.set(name+' '+W+'×'+H,ok?'works, '+WAYS[way]:note);tried.set(id,ok);return ok;
+  tidy();why.set(name+' '+W+'×'+H,ok?'works, '+way:note);tried.set(id,ok);return ok;
 }
-async function trialWay(cfg,W,H,how){
+async function trialWay(cfg,W,H,how,lv){
   let enc=null,got=0,bad=null,first=null,conf=null,ref=null;const fail=(note,stall)=>({ok:false,note,stall});
   try{
-    enc=new VideoEncoder({error:e=>{bad=e},output:(c,m)=>{got++;const d=m?.decoderConfig;if(d?.description)conf??=bytesOf(d.description);if(!first){first=new Uint8Array(c.byteLength);c.copyTo(first)}}});enc.configure(cfg);
+    room(how,W,H);enc=new VideoEncoder({error:e=>{bad=e},output:(c,m)=>{got++;const d=m?.decoderConfig;if(d?.description)conf??=bytesOf(d.description);if(!first){first=new Uint8Array(c.byteLength);c.copyTo(first)}}});enc.configure(cfg);const pace=pacer(enc,W,H,lv,()=>got,()=>{if(bad)throw bad;if(lostGL())throw Error('graphics were reset')});
     for(let i=0;i<12&&!bad;i++){
       if(!prog||gl.isContextLost())return fail('graphics were reset');
-      const x=handOver(W,H,how,{t:Math.round(i*1e6/cfg.framerate),d:Math.round(1e6/cfg.framerate),map:!i,mark:()=>{if(i){gl.enable(gl.SCISSOR_TEST);gl.scissor(Math.floor(i*W/14),Math.floor(H/3),Math.floor(W/6),Math.floor(H/3));gl.clearColor(i/12,.5,1-i/12,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.disable(gl.SCISSOR_TEST)}}});
-      ref??=x.map;try{enc.encode(x.f,{keyFrame:!i})}finally{x.f.close()}await wait(0);
+      const x=handOver(W,H,how,{t:Math.round(i*1e6/cfg.framerate),d:Math.round(1e6/cfg.framerate),map:!i,mark:i&&[Math.floor(i*W/14),Math.floor(H/3),Math.floor(W/6),Math.floor(H/3),i/12,.5,1-i/12]},lv);
+      ref??=x.map;try{enc.encode(x.f,{keyFrame:!i})}finally{x.f.close()}await wait(0);if(lv)await pace(i+1);
     }
     let done=false;const end=enc.flush().then(()=>{done=true},e=>{bad??=e});for(let t=0,seen=-1;!done&&!bad&&t<24;t++){await Promise.race([end,wait(250)]);if(got!==seen){seen=got;t=0}}
     if(bad)return fail(msg(bad));if(!done)return fail('no answer',true);if(got!==12||!conf)return fail(got+' of 12 pictures');
@@ -1963,23 +2021,28 @@ async function trialWay(cfg,W,H,how){
   }catch(e){return fail(msg(e))}finally{if(enc&&enc.state!=='closed')try{enc.close()}catch(e){}}
 }
 const bytesOf=d=>new Uint8Array(ArrayBuffer.isView(d)?d.buffer.slice(d.byteOffset,d.byteOffset+d.byteLength):d.slice(0));
+/* Sizes that ran out of memory while this sheet is open are not offered again. */
+const ranOut=new Set(),OWN=['cancelled','space','sound','read','way','handover','check','count'];
 async function make(W,H,cfg,io){
-  const log=[];
-  for(let n=0;;n++)try{return await makeOnce(W,H,cfg,io)}catch(e){
-    if(e?.code==='way'&&n<WAYS.length-1){log.push(WAYS[way]+': '+e.info);way=(way+1)%WAYS.length;continue}
-    const x=e?.code==='way'?new Media.Problem('handover',e.info):e;if(x&&typeof x==='object')try{x.log=log;x.at??=e.at}catch(_){}throw x;
+  const log=[],note=e=>`${e?.at?.step||'start'}, frame ${e?.at?.shot||0}: ${typeof e?.code==='string'?e.code:msg(e)}`;let lv=levelFor(W,H),again=false,list=waysFor(W,H,lv);const w=wayAt.get(W+'×'+H);if(w&&list.includes(w))list.unshift(...list.splice(list.indexOf(w),1));
+  for(way=list.shift();;)try{return await makeOnce(W,H,cfg,io,lv)}catch(e){
+    if(e?.code==='way'&&list.length){log.push(way+': '+e.info);way=list.shift();continue}
+    /* the graphics chip, a decoder or the encoder gave up: usually memory. Once, by itself, start over with the least this page can do with */
+    if(!again&&!OWN.includes(e?.code)&&(lostGL()||W*H>4e6)){again=true;log.push('1st try '+way+' '+note(e));console.warn('starting again with less memory',e);lv=2;list=waysFor(W,H,2);way=list.shift();io.progress(0,'The device ran short of memory. Starting again with less…');await recover();if(io.cancelled())throw new Media.Problem('cancelled');continue}
+    const x=e?.code==='way'?new Media.Problem('handover',e.info):e;if(!OWN.includes(x?.code))ranOut.add(W+'×'+H);if(x&&typeof x==='object')try{x.log=log;x.at??=e.at}catch(_){}if(lostGL())await recover();throw x;
   }finally{tidy()}
 }
 async function firstLook(cfg,conf,b){
   let got=null,bad=null;const d=new VideoDecoder({output:f=>{got??=map2D(f);f.close()},error:e=>{bad=e}});
   try{d.configure({codec:cfg.codec,codedWidth:cfg.width,codedHeight:cfg.height,description:conf});d.decode(new EncodedVideoChunk({type:'key',timestamp:0,data:b}));await Promise.race([d.flush(),wait(8000)])}catch(e){bad??=e}finally{if(d.state!=='closed')d.close()}return got;
 }
-async function makeOnce(W,H,cfg,{progress,cancelled}){
+async function makeOnce(W,H,cfg,{progress,cancelled},lv){
   const r=range(),rate=rateOut(),scale=rate[1]===1001?rate[0]:rate[0]*Math.max(1,Math.round(1000/rate[1])),unit=Math.round(scale*rate[1]/rate[0]),fps=rate[0]/rate[1],total=r.b-r.a+1,us=k=>Math.round(k*1e6/fps);
-  const cells=S.cells.map((c,i)=>({c,p:clipOf(c),rd:clipOf(c).still?stillReader(clipOf(c),()=>geom(c,layout(W,H,true).rects[i],clipOf(c)).S*1.05):new Media.Reader(clipOf(c)),on:-1})),store=new Media.Store(),keep=[cv.width,cv.height];let bad=null,conf=null,color=null,enc=null,lost=0,done=0,lock=null;let first=null,looked=false,step='start',shot=0;const out=[],refs=[],sync=clamp(0,r.a,r.b)-r.a;
+  const cells=S.cells.map((c,i)=>({c,p:clipOf(c),rd:clipOf(c).still?stillReader(clipOf(c),()=>geom(c,layout(W,H,true).rects[i],clipOf(c)).S*1.05):new Media.Reader(clipOf(c)),on:-1})),store=new Media.Store();let bad=null,conf=null,color=null,enc=null,lost=0,done=0,lock=null;let first=null,looked=false,step='start',shot=0;const out=[],refs=[],sync=clamp(0,r.a,r.b)-r.a;
   const v={kind:'video',w:W,h:H,scale,dur:[],pts:[],key:[],size:[],at:[]};
   try{
     try{lock=await navigator.wakeLock?.request('screen')}catch(e){}
+    clips.forEach(c=>{c.reader.drop();if(lv&&c.tex&&!lostGL()){gl.deleteTexture(c.tex);c.tex=null}});if(lv)for(const x of cells)x.rd.lean=true; /* the preview's decoders and pictures are not needed now */
     /* sound first: it is small, and a problem with it should show up before the long part */
     let snd=null;const from=c=>c.a+r.a/fps,secs=total/fps,who=sounding();
     step='sound';if(who.length&&S.sound!=='mix'){const c=who[0],p=clipOf(c),k=Media.packets(p,from(c),from(c)+secs);if(k){const A=p.audio;snd={entry:Media.audioEntry(A.rate,A.ch,A.esds),scale:A.scale,...k,dur:A.dur.slice(k.first,k.last+1),size:A.size.slice(k.first,k.last+1),time:A.pts.slice(k.first,k.last+1).map(t=>t-from(c)),data:i=>p.file.slice(A.at[k.first+i],A.at[k.first+i]+A.size[k.first+i]).arrayBuffer()}}}
@@ -1991,30 +2054,32 @@ async function makeOnce(W,H,cfg,{progress,cancelled}){
     const drain=async()=>{while(out.length){const c=out.shift();await soundUntil(c.pts/fps);v.at.push(store.put(c.b));v.size.push(c.b.length);v.key.push(c.key);v.pts.push(c.pts)}if(store.file)await store.io};
     enc=new VideoEncoder({error:e=>{bad??=e},output:(c,m)=>{const d=m?.decoderConfig;if(d?.description)conf??=bytesOf(d.description);if(d?.colorSpace)color??=d.colorSpace;const b=new Uint8Array(c.byteLength);c.copyTo(b);if(!first)first=b;out.push({b,pts:Math.round(c.timestamp*fps/1e6),key:c.type==='key'});done++}});
     enc.configure(cfg);
-    cv.width=W;cv.height=H;if(gl.drawingBufferWidth!==W||gl.drawingBufferHeight!==H)throw new Media.Problem('canvas');
-    let seen=0,when=performance.now();const check=()=>{if(bad)throw bad;if(cancelled())throw new Media.Problem('cancelled');if(!prog||gl.isContextLost())throw new Media.Problem('graphics');if(done!==seen){seen=done;when=performance.now()}};
-    const look=async()=>{if(!first||!conf||looked)return;looked=true;const m=await firstLook(cfg,conf,first),d=m?differs(refs[0].map,m):99;if(d)throw new Media.Problem('way',d.toFixed(1));when=performance.now()};
+    room(way,W,H);
+    let seen=0,when=performance.now();const check=()=>{if(bad)throw bad;if(cancelled())throw new Media.Problem('cancelled');if(vc.drop?.length&&done>=vc.drop[0]){vc.drop.shift();gl.getExtension('WEBGL_lose_context').loseContext()}if(lostGL())throw new Media.Problem('graphics');if(done!==seen){seen=done;when=performance.now()}};
+    const look=async()=>{if(!first||!conf||looked)return;looked=true;const m=await firstLook(cfg,conf,first),d=m?differs(refs[0].map,m):99;if(d)throw new Media.Problem('way',d.toFixed(1));when=performance.now()},pace=pacer(enc,W,H,lv,()=>done,()=>{check();if(performance.now()-when>25000)throw new Media.Problem('stalled')});
     for(let k=0;k<total;k++){
-      shot=k;step='decoding clips';const need=await Promise.all(cells.map(async x=>{const d=idxAt(x.c,r.a+k);if(d===x.on)return null;x.on=d;const f=await x.rd.frame(d);if(!f)lost++;return f}));check();
-      cells.forEach((x,i)=>{if(need[i])upload(x.p,need[i],!x.p.still&&keeps(i,W,H)<.6);x.rd.ahead(3)});
-step='handing over the picture';let x=null;const at={t:us(k),d:us(1),map:k===0||k===sync};
-      try{x=handOver(W,H,WAYS[way],at)}catch(e){if(!prog||gl.isContextLost())throw new Media.Problem('graphics');if(!looked||WAYS[way]==='pixels')throw new Media.Problem('way',msg(e));x=handOver(W,H,'pixels',at)} /* a hiccup later on: this one picture goes as plain pixels */
+      shot=k;step='decoding clips';const pull=async x=>{const d=idxAt(x.c,r.a+k);if(d===x.on)return null;x.on=d;const f=await x.rd.frame(d);if(!f)lost++;return f},put=(x,i,f)=>{if(f)upload(x.p,f,!x.p.still&&keeps(i,W,H)<.6)};
+      if(lv)for(const[i,x]of cells.entries()){const f=await pull(x);try{check()}catch(e){f?.close();throw e}put(x,i,f)} /* one clip after another, nothing decoded in advance */
+      else{const need=await Promise.all(cells.map(pull));check();cells.forEach((x,i)=>{put(x,i,need[i]);x.rd.ahead(3)})}
+      step='handing over the picture';let x=null;const at={t:us(k),d:us(1),map:k===0||k===sync};
+      try{x=handOver(W,H,way,at,lv)}catch(e){if(lostGL())throw new Media.Problem('graphics');if(!looked||way==='pixels'||way==='planes')throw new Media.Problem('way',msg(e));x=handOver(W,H,'pixels',at,lv)} /* a hiccup later on: this one picture goes as plain pixels */
       if(x.map)refs.push({k,map:x.map});const f=x.f;step='encoding';enc.encode(f,{keyFrame:k%Math.max(1,Math.round(fps))===0});f.close();
-      while(enc.encodeQueueSize>3){check();if(performance.now()-when>25000)throw new Media.Problem('stalled');await wait(2)}
+      await pace(k+1);
       await look();
-      if(out.length>8)await drain();if(k%4===0)progress(k/total,`Frame ${k+1} of ${total}`);
+      if(out.length>(lv?0:8))await drain();if(k%4===0)progress(k/total,`Frame ${k+1} of ${total}`);
     }
     step='finishing';progress(1,'Finishing…');const end=enc.flush().then(()=>1,e=>{bad??=e});when=performance.now();while(!(await Promise.race([end,wait(200).then(()=>0)]))){check();if(performance.now()-when>25000)throw new Media.Problem('stalled')}check();await look(); /* a very short video may give its first picture only now */await drain();await soundUntil(Infinity);
     if(v.size.length!==total||!conf)throw new Media.Problem('count',v.size.length+' of '+total);
     /* coded order to shown order */
-    const shift=Math.max(0,...v.pts.map((p,i)=>i-p));v.dur=v.pts.map(()=>unit);v.comp=v.pts.map((p,i)=>(p-i+shift)*unit);v.skip=shift*unit;v.delay=0;v.length=total/fps;v.entry=Media.videoEntry(cfg.kind,W,H,conf,color&&{...color,primaries:color.primaries||'bt709',transfer:'bt709',matrix:color.matrix||'bt709'}); /* the pixel values pass through unchanged, so they keep the meaning they have in ordinary video */
+    const shift=Math.max(0,...v.pts.map((p,i)=>i-p));v.dur=v.pts.map(()=>unit);v.comp=v.pts.map((p,i)=>(p-i+shift)*unit);v.skip=shift*unit;v.delay=0;v.length=total/fps;v.entry=Media.videoEntry(cfg.kind,W,H,conf,color&&{...color,primaries:color.primaries||'bt709',transfer:'bt709',matrix:color.matrix||'bt709',...(way==='planes'?{primaries:'bt709',matrix:'bt709',fullRange:false}:{})}); /* the pixel values pass through unchanged, so they keep the meaning they have in ordinary video */
     step='writing the file';await store.close();const blob=Media.write(snd&&snd.at.length?[v,snd]:[v],store);
     /* open the finished file again and compare it with what was meant */
-    step='checking the file';progress(1,'Checking the file…');const chk=await Media.open(blob),rd=new Media.Reader(chk);if(chk.n!==total||Math.abs(chk.pts[total-1]-(total-1)/fps)>.002)throw new Media.Problem('check','frames '+chk.n);
+    step='checking the file';progress(1,'Checking the file…');if(enc.state!=='closed')enc.close();for(const x of cells)x.rd.drop();tidy();
+    const chk=await Media.open(blob),rd=new Media.Reader(chk);if(chk.n!==total||Math.abs(chk.pts[total-1]-(total-1)/fps)>.002)throw new Media.Problem('check','frames '+chk.n);
     try{for(const q of refs){const f=await rd.frame(q.k);if(!f)throw new Media.Problem('check','no picture');const dim=[f.displayWidth,f.displayHeight],off=differs(q.map,map2D(f));f.close();if(dim[0]!==W||dim[1]!==H)throw new Media.Problem('check','size '+dim);if(off)throw new Media.Problem('check','picture '+off.toFixed(1))}}finally{rd.drop()}
     return{blob,W,H,total,fps,secs,lost,sound:!!(snd&&snd.at.length),kind:cfg.kind,drop:()=>store.drop()};
   }catch(e){store.drop();if(e&&typeof e==='object')try{e.at={step,shot:shot+1,total}}catch(_){}throw e}
-  finally{for(const x of cells){x.rd.drop();x.p.on=-1}if(enc&&enc.state!=='closed')try{enc.close()}catch(e){}cv.width=keep[0];cv.height=keep[1];try{lock?.release()}catch(e){}}
+  finally{for(const x of cells){x.rd.drop();x.p.on=-1}if(enc&&enc.state!=='closed')try{enc.close()}catch(e){}try{lock?.release()}catch(e){}}
 }
 
 /* ---------------- save sheet ---------------- */
@@ -2022,41 +2087,55 @@ let AAC=false,Q=null,result=null,url=null;
 Media.canAac().then(v=>{AAC=v});
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),mb=n=>n<1e7?(n/1e6).toFixed(1)+' MB':n<1e9?Math.round(n/1e6)+' MB':(n/1e9).toFixed(2)+' GB',KIND={h264:'H.264',h265:'HEVC'};
 const body=h=>{$('shBody').innerHTML=h},bar=l=>{savePane=null;$('vTip').hidden=true;$('shB').innerHTML=l.map(([id,t,c])=>`<button id="${id}" class="${c||''}">${t}</button>`).join('')};
-const startSave=async()=>{await stopAll();await trials;await settled();BUSY=true;$('vsheet').hidden=false;result=null;Q={size:'full',kind:null};plan()};
+const startSave=async()=>{await stopAll();await trials;await settled();BUSY=true;$('vsheet').hidden=false;result=null;before=new Set([...before,...ranOut]);ranOut.clear();for(const k of shaky)tried.delete(k);shaky.clear();Q={size:'full',kind:null};plan()};let before=new Set();
 async function closeSheet(){$('vsheet').hidden=true;$('vsheet').querySelector('video')?.pause();if(url){URL.revokeObjectURL(url);url=null}result?.drop();result=null;await trials;if(!$('vsheet').hidden)return;BUSY=false;clips.forEach(c=>c.on=-1);fitCanvas();seek(N)}
 /* can this device do W x H? tries H.264 first because it opens everywhere, then HEVC */
-async function able(W,H,kind){const f=fpsOut();for(const k of kind?[kind]:['h264','h265']){const c=await Media.pick(k,W,H,f,bitrateFor(W,H,f,k),trial);if(c)return{...c,bitrate:bitrateFor(W,H,f,k)}}return null}
-async function largest([W,H]){ /* the biggest size of the same shape that passes a real trial here */
-  let lo=0,hi=1,best=null;const at=k=>[Math.max(16,Math.floor(W*k/2)*2),Math.max(16,Math.floor(H*k/2)*2)];
-  for(let i=0;i<6;i++){const k=i?(lo+hi)/2:.75,c=await able(...at(k));if(c){lo=k;best={size:at(k),cfg:c}}else hi=k}return best;
+async function able(W,H,kind){if(ranOut.has(W+'×'+H))return null;const f=fpsOut();for(const k of kind?[kind]:['h264','h265']){const c=await Media.pick(k,W,H,f,bitrateFor(W,H,f,k),trial);if(c)return{...c,bitrate:bitrateFor(W,H,f,k)}}return null}
+async function largest([W,H]){ /* the biggest size of the same shape that passes a real trial here, and well below one that ran out of memory */
+  const out=Math.min(Infinity,...[...ranOut].map(x=>x.split('×').reduce((a,b)=>a*b,1))),cap=Math.min(1,Math.sqrt(.67*out/(W*H)));
+  let lo=0,hi=cap,best=null;const at=k=>[Math.max(16,Math.floor(W*k/2)*2),Math.max(16,Math.floor(H*k/2)*2)];
+  for(let i=0;i<6;i++){const k=i?(lo+hi)/2:cap<1?cap:.75,c=await able(...at(k));if(c){lo=k;best={size:at(k),cfg:c};if(k===cap)break}else hi=k}return best;
+}
+const mainCell=()=>{let b=0;S.cells.forEach((c,i)=>{const a=clipOf(c),z=clipOf(S.cells[b]);if(!a.still&&(z.still||a.w*a.h>z.w*z.h))b=i});return b};
+/* with "Whole clips": another arrangement of the same clips that needs far fewer pixels while the largest clip stays one to one. Only a suggestion */
+function otherLayout(full){
+  if(S.ratio!=='fit'||!(big(...full)||[...ranOut,...before].includes(full.join('×'))))return null;const was=S,m=mainCell();let best=null;
+  try{for(const[id,t]of LAYOUTS[was.cells.length]||[]){if(id===was.layout)continue;S={...was,layout:id,tree:toNode(t)};S.fitR=fitTree(S.tree);
+    const size=fullSize((p,i)=>i===m),area=size[0]*size[1],keep=S.cells.map((c,i)=>keeps(i,...size));if(Math.min(...keep)<.6||area>.7*full[0]*full[1]||best&&(best.area<area||best.area===area&&Math.max(...best.size)<=Math.max(...size)))continue;best={id,t,size,area,keep}}}finally{S=was}
+  return best;
 }
 async function plan(){
   const me=Q.tag={},full=fullSize(),f=fpsOut(),r=range(),secs=(r.b-r.a+1)/f;$('shT').textContent='Save video';body('<p class="inf">Trying the full size on this device…</p>');bar([['xBtn','Back']]);$('xBtn').onclick=closeSheet;
-  if(Q.full===undefined){Q.full=await able(...full);if(Q.tag!==me||!Q||$('vsheet').hidden)return}
-  if(!Q.full&&Q.top===undefined){body(`<p class="inf">This device cannot make ${full[0]} × ${full[1]}. Finding the largest it can…</p>`);Q.top=await largest(full);if(Q.tag!==me||$('vsheet').hidden)return}
-  const k=Math.min(1,1080/Math.min(...full)),low=full.map(x=>Math.max(16,Math.round(x*k/2)*2)),sizes=[['full','Full detail',full,Q.full]];if(Q.top)sizes.push(['top','Largest here',Q.top.size,Q.top.cfg]);const own=fullSize(true);if(own[0]<full[0]-2&&own[0]>low[0])sizes.push(['clips','Clips one to one',own,1]);if(k<1)sizes.push(['low','Small, for chat',low,1]);
+  const ran=ranOut.has(full.join('×')),ranEarlier=before.has(full.join('×'));if(Q.full===undefined||ran){Q.full=await able(...full);if(Q.tag!==me||!Q||$('vsheet').hidden)return}
+  if(!Q.full&&Q.top===undefined){body(`<p class="inf">${ran?'This device ran out of memory at':'This device cannot make'} ${full[0]} × ${full[1]}. Finding the largest it can…</p>`);Q.top=await largest(full);if(Q.tag!==me||$('vsheet').hidden)return}
+  const k=Math.min(1,1080/Math.min(...full)),low=full.map(x=>Math.max(16,Math.round(x*k/2)*2)),all=[['full','Full detail',full,Q.full]],sizes=all;if(Q.top)sizes.push(['top','Largest here',Q.top.size,Q.top.cfg]);const own=fullSize(p=>!p.still),m=mainCell(),one=fullSize((p,i)=>i===m);if(own[0]<full[0]-2&&own[0]>low[0])sizes.push(['clips','Clips one to one',own,1]);if(one[0]<own[0]-2&&one[0]>low[0])sizes.push(['main',nameOf(m)+' one to one',one,1]);if(k<1)sizes.push(['low','Small, for chat',low,1]);
+  for(let i=sizes.length;i--;)if(ranOut.has(sizes[i][2].join('×')))sizes.splice(i,1);if(!sizes.length)sizes.push(['full','Full detail',full,null]); /* what just ran out of memory is not offered again */
+  if(!sizes.some(s=>s[0]===Q.size))Q.size=sizes[0][0];
   const cur=sizes.find(s=>s[0]===Q.size),[W,H]=cur[2];let cfg=cur[3];
   if(cfg===1||(cfg&&Q.kind&&cfg.kind!==Q.kind)){cfg=await able(W,H,Q.kind)||(Q.kind?await able(W,H):null);if(Q.tag!==me||$('vsheet').hidden)return}
   const alt=cfg?await able(W,H,cfg.kind==='h264'?'h265':'h264'):null;if(Q.tag!==me||$('vsheet').hidden)return;
   const cap=S.cells.map((c,i)=>{const p=clipOf(c),q=keeps(i,W,H),g=geom(c,layout(W,H).rects[i],p).S;return `${nameOf(i)}, ${p.w}×${p.h}: ${q<.998?`shrunk to ${Math.round(q*100)}% of its size`:g>1.01?`full detail, enlarged ${g.toFixed(2)}×`:'full detail, one to one'}, ${cutText(i,W,H)||'whole picture'}`}),cuts=loses(W,H);
-  const fast=S.cells.filter(c=>clipOf(c).rate[0]/clipOf(c).rate[1]>f+1).length,snd=sounding();
-  body(`${Q.full?'':`<p class="warn">This device could not encode ${full[0]} × ${full[1]}, the size that keeps full detail. Nothing has been made smaller. Pick the largest size it can do below, or go back and change the layout or ratio.</p><p class="inf">${esc(tries(...full))}</p>`}
+  const alter=otherLayout(full);const fast=S.cells.filter(c=>clipOf(c).rate[0]/clipOf(c).rate[1]>f+1).length,snd=sounding();
+  body(`${ran?`<p class="warn">This device ran out of memory while making ${full[0]} × ${full[1]}, the size that keeps full detail. That size is left out below. Your collage is as it was.</p>`:Q.full?'':`<p class="warn">This device could not encode ${full[0]} × ${full[1]}, the size that keeps full detail. Nothing has been made smaller. Pick the largest size it can do below, or go back and change the layout or ratio.</p><p class="inf">${esc(tries(...full))}</p>`}
   <h3>Size</h3><div class="chips">${sizes.map(s=>`<button class="chip${s[0]===Q.size?' on':''}" data-z="${s[0]}">${s[1]} · ${s[2][0]}×${s[2][1]}</button>`).join('')}</div>
   ${cfg?`<h3>Format</h3><div class="chips">${['h264','h265'].map(x=>{const ok=cfg.kind===x||alt?.kind===x;return `<button class="chip${cfg.kind===x?' on':''}" data-k="${x}"${ok?'':' disabled'}>${x==='h264'?'H.264 · opens everywhere':'HEVC · smaller file'}</button>`}).join('')}</div>`:''}
+  ${cfg&&SAFARI&&big(W,H)?`<p class="inf">${ranEarlier?'This size ran out of memory here earlier. ':''}A picture this large is made one frame at a time to save memory, so it takes longer. If memory runs out, the page starts again by itself with less, and your collage stays.</p>`:''}
+  ${alter?`<div class="alt">${thumb(alter.t)}<p>Another layout needs ${alter.size[0]}×${alter.size[1]}, ${Math.round(alter.area/full[0]/full[1]*100)}% of the pixels. ${S.cells.map((c,i)=>alter.keep[i]<.998?`${nameOf(i)} is saved at ${Math.round(alter.keep[i]*100)}% of its size`:'').filter(Boolean).join(', ')||'Every clip keeps full detail'}. <button id="altBtn">Use this layout</button></p></div>`:''}
   <ul class="facts">${cap.map(t=>`<li>${t}</li>`).join('')}<li>${clock(secs)} long at ${+f.toFixed(2)} fps${fast?`. ${fast} faster clip${fast>1?'s are':' is'} saved at ${+f.toFixed(2)} fps`:''}${cfg?`, about ${mb(cfg.bitrate/8*secs)}`:''}</li><li>${snd.length?S.sound==='mix'?'Sound: all clips mixed':'Sound: clip '+(S.cells.indexOf(snd[0])+1)+', copied as it is':'No sound'}</li></ul>
   ${cuts?`<p class="inf">${S.ratio==='fit'?'A zoomed or tilted clip loses its edges. Reset that clip to keep its whole picture.':'The frame cuts off the edges named above. To keep the whole picture of every clip, go back and choose Ratio, then Whole clips.'}</p>`:''}
   <p class="inf">Joining clips into one picture means encoding once more. The bitrate is set above that of your clips to keep detail.${S.cells.some(c=>clipOf(c).hdr)?' HDR clips are saved in standard range.':''}${S.cells.some(c=>clipOf(c).still)?' Photos beside clips are saved in standard range and standard colour.':''}</p>`);
   bar([['xBtn','Back'],['goBtn','Make video','acc']]);$('xBtn').onclick=closeSheet;$('goBtn').disabled=!cfg;$('goBtn').onclick=()=>run(W,H,cfg);
+  if(alter)$('altBtn').onclick=()=>{setLayout(alter.id);refit();const rs=layout(1000,1000/ratioWH()).rects;S.cells.forEach((c,i)=>clampCell(c,rs[i],clipOf(c)));commit();renderPanel();Q={size:'main',kind:null};plan()};
 }
 $('shBody').addEventListener('click',e=>{const b=e.target.closest('[data-z],[data-k]');if(!b)return;if(b.dataset.z)Q.size=b.dataset.z;else Q.kind=b.dataset.k;plan()});
 const tries=(W,H)=>[...why].filter(([k])=>k.endsWith(` ${W}×${H}`)).map(([k,v])=>k+': '+v).join('; ')+' · build '+BUILD;
-const FAIL={handover:'The browser would not pass the finished pictures to its video encoder. Every way this page knows was tried.',stalled:'The encoder on this device stopped answering.',canvas:'This device cannot draw a picture this large.',graphics:'The device reset its graphics, usually because memory ran out. Closing other apps can help.',count:'Some frames were lost while encoding.',check:'The finished file did not match the collage, so it was thrown away.',space:'There is not enough free space on this device.',sound:'The sound could not be prepared. Pick one clip under Sound and try again.',decode:'One of the clips could not be decoded to the end.',read:'One of the clips could not be read to the end.'};
+const FAIL={handover:'The browser would not pass the finished pictures to its video encoder. Every way this page knows was tried.',stalled:'The encoder on this device stopped answering.',canvas:'This device cannot draw a picture this large.',graphics:'The device reset its graphics twice, usually because memory ran out. The second try used as little as this page can. Closing other apps can help, or pick another size.',count:'Some frames were lost while encoding.',check:'The finished file did not match the collage, so it was thrown away.',space:'There is not enough free space on this device.',sound:'The sound could not be prepared. Pick one clip under Sound and try again.',decode:'One of the clips could not be decoded to the end.',read:'One of the clips could not be read to the end.'};
 async function run(W,H,cfg){
   let stop=false;$('shT').textContent='Making video';body('<div class="pb"><i id="pbI"></i></div><p class="good" id="pbT">Starting…</p><p class="inf">Keep this page open and the screen on.</p>');bar([['xBtn','Cancel']]);$('xBtn').onclick=()=>{stop=true;$('xBtn').disabled=true};
   try{result=await make(W,H,cfg,{progress:(v,t)=>{$('pbI').style.width=v*100+'%';$('pbT').textContent=t},cancelled:()=>stop});showResult()}
   catch(e){if(e?.code==='cancelled'){plan();return}console.error(e);const a=e?.at,known=typeof e?.code==='string'&&FAIL[e.code];$('shT').textContent='No video was made';
     body(`<p class="warn">${known||`The browser stopped with an error while ${a?.step||'making the video'}.`}</p><p class="inf">${esc([e?.name!=='Error'&&e?.name||'',typeof e?.code==='string'?e.code:'',msg(e)].filter(Boolean).join(' · '))}</p>
-    <p class="inf">${esc([a?`${a.step}, frame ${a.shot} of ${a.total}`:'',`${W}×${H}`,cfg.codec,'path: '+WAYS[way],...(e?.log||[]),S.cells.map(c=>{const p=clipOf(c);return p.w+'×'+p.h}).join(' + '),'build '+BUILD].filter(Boolean).join(' · '))}</p><p class="inf">A screenshot of this page is enough to look into it.</p>`);
+    <p class="inf">${esc([a?`${a.step}, frame ${a.shot} of ${a.total}`:'',`${W}×${H}`,cfg.codec,'path: '+way,...(e?.log||[]),S.cells.map(c=>{const p=clipOf(c);return p.w+'×'+p.h}).join(' + '),'build '+BUILD].filter(Boolean).join(' · '))}</p><p class="inf">A screenshot of this page is enough to look into it.</p>`);
     bar([['xBtn','Back'],['agBtn','Other sizes','acc']]);$('xBtn').onclick=closeSheet;$('agBtn').onclick=()=>plan()}
 }
 const fname=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return`video-collage-${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.mp4`};
@@ -2072,7 +2151,7 @@ Object.assign(me,{
   able:!!gl&&typeof VideoDecoder!=='undefined'&&typeof VideoEncoder!=='undefined',
   noun:'clip',save:'Save',add:'Add clip or photo',accept:'image/*,video/*',bar:true,
   tabs:['sync','trim','sound','layout','ratio','border','adjust'],first:'sync',ratios:['1:1','fit',...RATIOS.slice(1)].map(r=>[r,r==='fit'?'Whole clips':r]),fresh:{len:'overlap',t0:null,t1:null,sound:'auto'},
-  cv,item:clipOf,newCell,ready:()=>gl&&prog&&!gl.isContextLost(),paint:()=>paint(cv.width,cv.height,false),busy:()=>BUSY,refit,fitTree,sizeLine,panel,startSave,forget,pause,
+  cv,item:clipOf,newCell,ready:()=>gl&&!lostGL(),paint:()=>paint(cv.width,cv.height,false),busy:()=>BUSY,refit,fitTree,sizeLine,panel,startSave,forget,pause,
   overlay:()=>({nums:tab==='sync'&&!MIN&&!PLAY,divs:!MIN&&!PLAY&&S.ratio!=='fit'}),follow:renderBar,show:()=>seek(N),cleared(){N=0},
   enough:l=>l.some(c=>c&&!c.still), /* a video needs at least one clip that moves */
   async open(files){const got=[],bad=[];for(const f of files)try{got.push(await(isVideo(f)?importFile(f):importStill(f)))}catch(err){console.error(err);bad.push(explain(err,f.name))}return{got,bad}},
@@ -2090,7 +2169,7 @@ Object.assign(me,{
   enter(){seek(N)}
 });
 register(me);
-window.vc={get way(){return WAYS[way]},why,cutText,ratioWH,get S(){return S},get N(){return N},seek,setSync,range,idxAt,fullSize,settled,commit,clips,Media,stopAll};
+window.vc=Object.defineProperties(vc,Object.getOwnPropertyDescriptors({get way(){return way},why,cutText,ratioWH,get S(){return S},get N(){return N},seek,setSync,range,idxAt,fullSize,settled,commit,clips,Media,stopAll,otherLayout,largest,ranOut}));
 })();
 
 </script>
