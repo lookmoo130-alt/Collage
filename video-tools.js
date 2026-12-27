@@ -459,39 +459,6 @@ async function play(){
 function pause(){const p=PLAY;PLAY=null;return p}
 async function stopAll(){const p=pause();while(p&&!p.done)await wait(5)}
 
-/* ---------------- geometry ---------------- */
-/* "Whole clips": the frame takes its shape from the clips. Side by side they share a height, stacked they share a width, so each cell
-   gets exactly its clip's shape and nothing is cut, in any layout. Returns the frame's width / height and sets the dividers. */
-const turned=c=>Math.round((c.rot*90+c.st)/90)%2!==0;
-const shapeOf=c=>{const p=clipOf(c);return p?(turned(c)?p.h/p.w:p.w/p.h):1};
-function fitTree(tree){
-  let g=0,m=0,w=1,h=1;
-  const line=n=>{ /* width = k * height + b */
-    if(n.leaf!==undefined)return n.f=[shapeOf(S.cells[n.leaf]),0];const[ka,ba]=line(n.a),[kb,bb]=line(n.b);
-    if(n.t==='v')return n.f=[ka+kb,ba+bb+g];const k=1/(1/ka+1/kb);return n.f=[k,k*(ba/ka+bb/kb-g)]};
-  for(let i=0;i<60;i++){const[k,b]=line(tree);w=k*h+b;const W=w+2*m,H=h+2*m,q=Math.min(W,H);h/=q;w/=q;g=S.gap;m=S.margin;const[k2,b2]=line(tree);w=k2*h+b2;const q2=Math.min(w,h)+2*m;h=h/q2}
-  {const[k,b]=line(tree);w=k*h+b}
-  const cut=(n,w,h)=>{if(n.leaf===undefined){if(n.t==='v'){const wa=n.a.f[0]*h+n.a.f[1];n.r=wa/(w-g);cut(n.a,wa,h);cut(n.b,w-g-wa,h)}else{const ha=(w-n.a.f[1])/n.a.f[0];n.r=ha/(h-g);cut(n.a,w,ha);cut(n.b,w,h-g-ha)}}delete n.f};
-  cut(tree,w,h);return(w+2*m)/(h+2*m);
-}
-function refit(){if(S.ratio!=='fit'||!S.tree||!S.cells.length)return false;const o=S.fitR;S.fitR=fitTree(S.tree);return Math.abs(o-S.fitR)>1e-6||!o}
-/* The size at which no clip loses a pixel: every visible source pixel gets at least one pixel of its own. */
-function fullSize(which){ /* which: only these count, for example the clips and not the photos beside them */
-  const R=ratioWH(),W=1000*Math.max(1,R),H=W/R,rs=layout(W,H).rects;let k=0;
-  S.cells.forEach((c,i)=>{const p=clipOf(c);if(p&&rs[i]&&(!which||which(p,i)))k=Math.max(k,1/geom(c,rs[i],p).S)});
-  const up=x=>Math.max(16,Math.ceil((x-.02)/2)*2);return[up(W*k),up(H*k)];
-}
-/* how much of clip i falls outside its cell: x at the sides, y at top and bottom, any in area; px = most source pixels lost along one side */
-function cutOff(i,W,H){
-  const c=S.cells[i],p=clipOf(c),r=layout(W,H,true).rects[i],g=geom(c,r,p),k=Math.abs(g.S-1)<.004&&c.st%90===0?1:g.S,t=turned(c),pw=t?p.h:p.w,ph=t?p.w:p.h,tilt=Math.abs(c.st%90)>1e-9;
-  const x=Math.max(0,1-r[2]/k/pw),y=Math.max(0,1-r[3]/k/ph);return{x,y,tilt,any:Math.max(0,1-r[2]*r[3]/(k*k*pw*ph)),px:Math.max(x*pw,y*ph)};
-}
-const pc=v=>v<.01?'under 1%':Math.round(v*100)+'%';
-function cutText(i,W,H){const q=cutOff(i,W,H);if(q.px<=.01&&!q.tilt)return'';if(q.px<=2&&!q.tilt)return'less than 2 pixels trimmed at the edges by rounding';if(q.tilt)return pc(q.any)+' cut off at the corners and edges';return[q.x*1e4>1?pc(q.x)+' of the width cut off':'',q.y*1e4>1?pc(q.y)+' of the height cut off':''].filter(Boolean).join(', ')}
-const loses=(W,H)=>S.cells.some((c,i)=>{const q=cutOff(i,W,H);return q.tilt||q.px>2});
-/* how much of clip i's own detail survives at W x H, 1 = all of it */
-const keeps=(i,W,H)=>Math.min(1,geom(S.cells[i],layout(W,H).rects[i],clipOf(S.cells[i])).S*1.0005);
-
 /* ---------------- drawing ---------------- */
 function drawCell(r,cell,p,o){
   const g=geom(cell,r,p),a=o.compare?ZERO:new Float32Array(ADJ.map(x=>cell.adj[x[0]]/100));let ix=p.w/2+cell.ox,iy=p.h/2+cell.oy;
@@ -776,7 +743,7 @@ Object.assign(me,{
   able:!!gl&&typeof VideoDecoder!=='undefined'&&typeof VideoEncoder!=='undefined',
   noun:'clip',save:'Save',add:'Add clip or photo',accept:'image/*,video/*',bar:true,
   tabs:['sync','trim','sound','layout','ratio','border','adjust'],first:'sync',ratios:['1:1','fit',...RATIOS.slice(1)].map(r=>[r,r==='fit'?'Whole clips':r]),fresh:{len:'overlap',t0:null,t1:null,sound:'auto'},
-  cv,item:clipOf,newCell,ready:()=>gl&&!lostGL(),paint:()=>paint(cv.width,cv.height,false),busy:()=>BUSY,refit,fitTree,sizeLine,panel,startSave,forget,pause,
+  cv,item:clipOf,newCell,ready:()=>gl&&!lostGL(),paint:()=>paint(cv.width,cv.height,false),busy:()=>BUSY,refit,step:2,sizeLine,panel,startSave,forget,pause,
   overlay:()=>({nums:tab==='sync'&&!MIN&&!PLAY,divs:!MIN&&!PLAY&&S.ratio!=='fit'}),follow:renderBar,show:()=>seek(N),cleared(){N=0},
   enough:l=>l.some(c=>c&&!c.still), /* a video needs at least one clip that moves */
   async open(files){const got=[],bad=[];for(const f of files)try{got.push(await(isVideo(f)?importFile(f):importStill(f)))}catch(err){console.error(err);bad.push(explain(err,f.name))}return{got,bad}},

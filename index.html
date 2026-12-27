@@ -83,6 +83,7 @@ input[type=color]{width:44px;height:36px;border:0;padding:0;background:none}
 #sheet img{flex:1;min-height:0;width:100%;object-fit:contain;dynamic-range-limit:no-limit;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}
 #sheet .tip,#vsheet .tip{font-size:16px;font-weight:600;text-align:center;margin:8px 0 2px}
 #sheet .inf{font-size:13px;color:var(--dim);text-align:center;margin:0 0 6px}
+#whole{max-height:30vh;overflow:auto;-webkit-overflow-scrolling:touch}#whole .warn{margin:0 0 6px;font-size:14px;padding:10px 12px}#whole svg{width:26px;height:26px;vertical-align:middle}#whole b{color:var(--ink);font-weight:600}
 #sheet .bar{display:flex;flex-wrap:wrap;gap:8px}#sheet .bar button{flex:1}#sheet .bar .main,#shB .main{flex:1 1 100%;min-height:50px;font-size:17px}
 #busy{flex:1;display:flex;align-items:center;justify-content:center;color:var(--dim)}
 #toast{position:fixed;left:50%;top:60px;transform:translateX(-50%);background:#2b2d31;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:30;max-width:90vw;text-align:center}
@@ -182,6 +183,7 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
   <img id="outImg" alt="Your collage" hidden>
   <p class="tip" id="tip">Press and hold the image, then tap Save to Photos</p>
   <p class="inf" id="inf"></p>
+  <div id="whole" hidden></div>
   <div class="chips" id="range" style="justify-content:center" hidden></div>
   <div class="chips" id="sizes" style="justify-content:center"></div>
   <div class="bar" id="pB"></div>
@@ -200,7 +202,7 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
    What differs lives in an engine: photo.js (always loaded) and video.js (loaded the first time a video is chosen). E is the engine in use.
    An engine gives: item(cell), paint(), open(files), leave(), enter() and the names, tabs and ratios it shows. */
 const $=id=>document.getElementById(id);
-const BUILD='2026-12-27.5'; /* bump on every release: the app compares it with the live page to offer an update */
+const BUILD='2026-12-27.6'; /* bump on every release: the app compares it with the live page to offer an update */
 const RATIOS=['1:1','4:5','5:4','3:4','4:3','2:3','3:2','9:16','16:9'];
 const ADJ=[['brightness','Brightness',-100],['highlights','Highlights',-100],['shadows','Shadows',-100],['saturation','Saturation',-100],['warmth','Warmth',-100],
 ['contrast','Contrast',-100],['sharpness','Sharpness',0],['exposure','Exposure',-100],['vibrance','Vibrance',-100],['tint','Tint',-100],['blackpoint','Black Point',-100],['clarity','Clarity',-100],['vignette','Vignette',-100]];
@@ -302,6 +304,38 @@ function fixAll(){
   if(E.refit?.())fitCanvas();
   const rs=layout(cv.width,cv.height).rects;S.cells.forEach((c,i)=>{const p=E.item(c),r=rs[i];if(p&&r)clampCell(c,r,p)});
 }
+
+/* "Whole photos" and "Whole clips" (ratio fit): the frame takes its shape from what is in it. Side by side they share a height, stacked they share a width, so each cell
+   gets exactly its picture's shape and nothing is cut, in any layout. Returns the frame's width / height and sets the dividers. */
+const turned=c=>Math.round((c.rot*90+c.st)/90)%2!==0;
+const shapeOf=c=>{const p=E.item(c);return p?(turned(c)?p.h/p.w:p.w/p.h):1};
+function fitTree(tree){
+  let g=0,m=0,w=1,h=1;
+  const line=n=>{ /* width = k * height + b */
+    if(n.leaf!==undefined)return n.f=[shapeOf(S.cells[n.leaf]),0];const[ka,ba]=line(n.a),[kb,bb]=line(n.b);
+    if(n.t==='v')return n.f=[ka+kb,ba+bb+g];const k=1/(1/ka+1/kb);return n.f=[k,k*(ba/ka+bb/kb-g)]};
+  for(let i=0;i<60;i++){const[k,b]=line(tree);w=k*h+b;const W=w+2*m,H=h+2*m,q=Math.min(W,H);h/=q;w/=q;g=S.gap;m=S.margin;const[k2,b2]=line(tree);w=k2*h+b2;const q2=Math.min(w,h)+2*m;h=h/q2}
+  {const[k,b]=line(tree);w=k*h+b}
+  const cut=(n,w,h)=>{if(n.leaf===undefined){if(n.t==='v'){const wa=n.a.f[0]*h+n.a.f[1];n.r=wa/(w-g);cut(n.a,wa,h);cut(n.b,w-g-wa,h)}else{const ha=(w-n.a.f[1])/n.a.f[0];n.r=ha/(h-g);cut(n.a,w,ha);cut(n.b,w,h-g-ha)}}delete n.f};
+  cut(tree,w,h);return(w+2*m)/(h+2*m);
+}
+function refit(){if(S.ratio!=='fit'||!S.tree||!S.cells.length)return false;const o=S.fitR;S.fitR=fitTree(S.tree);return Math.abs(o-S.fitR)>1e-6||!o}
+/* The size at which nothing loses a pixel: every visible source pixel gets at least one pixel of its own. */
+function fullSize(which){ /* which: only these count, for example the clips and not the photos beside them */
+  const R=ratioWH(),W=1000*Math.max(1,R),H=W/R,rs=layout(W,H).rects;let k=0;
+  S.cells.forEach((c,i)=>{const p=E.item(c);if(p&&rs[i]&&(!which||which(p,i)))k=Math.max(k,1/geom(c,rs[i],p).S)});
+  const n=E.step,up=x=>Math.max(16,Math.ceil((x-.02)/n)*n);return[up(W*k),up(H*k)];
+}
+/* how much of picture i falls outside its cell: x at the sides, y at top and bottom, any in area; px = most source pixels lost along one side */
+function cutOff(i,W,H){
+  const c=S.cells[i],p=E.item(c),r=layout(W,H,true).rects[i],g=geom(c,r,p),k=Math.abs(g.S-1)<.004&&c.st%90===0?1:g.S,t=turned(c),pw=t?p.h:p.w,ph=t?p.w:p.h,tilt=Math.abs(c.st%90)>1e-9;
+  const x=Math.max(0,1-r[2]/k/pw),y=Math.max(0,1-r[3]/k/ph);return{x,y,tilt,any:Math.max(0,1-r[2]*r[3]/(k*k*pw*ph)),px:Math.max(x*pw,y*ph)};
+}
+const pc=v=>v<.01?'under 1%':Math.round(v*100)+'%';
+function cutText(i,W,H){const q=cutOff(i,W,H);if(q.px<=.01&&!q.tilt)return'';if(q.px<=2&&!q.tilt)return'less than 2 pixels trimmed at the edges by rounding';if(q.tilt)return pc(q.any)+' cut off at the corners and edges';return[q.x*1e4>1?pc(q.x)+' of the width cut off':'',q.y*1e4>1?pc(q.y)+' of the height cut off':''].filter(Boolean).join(', ')}
+const loses=(W,H)=>S.cells.some((c,i)=>{const q=cutOff(i,W,H);return q.tilt||q.px>2});
+/* how much of picture i's own detail survives at W x H, 1 = all of it */
+const keeps=(i,W,H)=>Math.min(1,geom(S.cells[i],layout(W,H).rects[i],E.item(S.cells[i])).S*1.0005);
 
 /* ---------------- drawing ---------------- */
 let rq=0;function requestRender(){if(!rq)rq=requestAnimationFrame(()=>{rq=0;render()})}
@@ -559,7 +593,7 @@ function slider(k,label,min,max,v,unit=''){
 }
 function thumb(tree){
   const rs=[],walk=(n,x,y,w,h)=>{if(n.leaf!==undefined){rs.push([x,y,w,h]);return}if(n.t==='v'){const a=w*n.r;walk(n.a,x,y,a,h);walk(n.b,x+a,y,w-a,h)}else{const a=h*n.r;walk(n.a,x,y,w,a);walk(n.b,x,y+a,w,h-a)}};
-  const T=toNode(tree),R=S.ratio==='fit'?E.fitTree(T):ratioWH(),W=R>=1?40:40*R,H=R>=1?40/R:40;walk(T,(40-W)/2,(40-H)/2,W,H);
+  const T=toNode(tree),R=S.ratio==='fit'?fitTree(T):ratioWH(),W=R>=1?40:40*R,H=R>=1?40/R:40;walk(T,(40-W)/2,(40-H)/2,W,H);
   return `<svg viewBox="0 0 40 40" aria-hidden="true">${rs.map(r=>`<rect x="${r[0]+.8}" y="${r[1]+.8}" width="${Math.max(0,r[2]-1.6)}" height="${Math.max(0,r[3]-1.6)}" rx="1.5" fill="#9a9ca3"/>`).join('')}</svg>`;
 }
 function renderPanel(){
@@ -569,7 +603,7 @@ function renderPanel(){
   if(E.panel?.(P))return;
   if(tab==='layout'){
     P.innerHTML=`<div class="lays">${(LAYOUTS[n]||[]).map(([id,t])=>`<button class="lay${S.layout===id?' on':''}" data-l="${id}" aria-label="Layout ${id}">${thumb(t)}</button>`).join('')}</div>
-    <div class="row">${n<4?`<button data-add="1">${E.add}</button>`:''}${otherBtn()}<span class="sub" style="margin:0">${S.ratio==='fit'?'The clips set the size of each cell.':'Drag the white handles to resize.'}</span></div>`+(E.sizeLine?.()||'');
+    <div class="row">${n<4?`<button data-add="1">${E.add}</button>`:''}${otherBtn()}<span class="sub" style="margin:0">${S.ratio==='fit'?`The ${E.noun}s set the size of each cell.`:'Drag the white handles to resize.'}</span></div>`+(E.sizeLine?.()||'');
   }else if(tab==='ratio'){
     P.innerHTML=`<div class="chips">${E.ratios.map(([r,l])=>`<button class="chip${S.ratio===r?' on':''}" data-r="${r}">${l}</button>`).join('')}</div>`+(E.sizeLine?.()||'');
   }else if(tab==='border'){
@@ -611,7 +645,7 @@ $('panel').addEventListener('click',e=>{
   if('other' in T.dataset)openOther();
   else if(T.dataset.l){setLayout(T.dataset.l);fitCanvas();fixAll();commit();renderPanel()}
   else if(T.dataset.add)pick('add');
-  else if(T.dataset.r){if(T.dataset.r==='fit')S.cells.forEach(c=>{c.z=1;c.ox=c.oy=0});S.ratio=T.dataset.r;fitCanvas();fixAll();commit();renderPanel()}
+  else if(T.dataset.r){if(T.dataset.r==='fit')S.cells.forEach(c=>{c.z=1;c.ox=c.oy=0});E.ratio?.(T.dataset.r);S.ratio=T.dataset.r;fitCanvas();fixAll();commit();renderPanel()}
   else if(T.dataset.bg){S.bg=T.dataset.bg;requestRender();commit();renderPanel()}
   else if(T.dataset.more){moreOpen=!moreOpen;renderPanel()}
   else if(T.dataset.cp&&sel>=0){
@@ -800,7 +834,7 @@ async function importFile(f){
   const prep=s=>withImg(s,async im=>{
     blob=s;
     const ow=im.naturalWidth,oh=im.naturalHeight;if(!ow||!oh)throw Error('no size');
-    [hw,hh]=fit(ow,oh,HI);
+    [hw,hh]=fit(ow,oh,HI);if(hw!==ow)info.was=[ow,oh];
     if(hw!==ow||!/jpe?g|heic|heif|png/i.test(f.type||'')){
       const c=document.createElement('canvas');c.width=hw;c.height=hh;
       const x=ctx2d(c);x.imageSmoothingQuality='high';x.drawImage(im,0,0,hw,hh);
@@ -818,11 +852,16 @@ const newCell=pid=>({pid,z:1,ox:0,oy:0,rot:0,st:0,flip:false,adj:zeroAdj()});
 
 /* ---------------- drawing ---------------- */
 function drawCell(r,cell,p,tex,o){
-  const g=geom(cell,r,p),a=o.compare?ZERO:new Float32Array(ADJ.map(x=>cell.adj[x[0]]/100));
+  const g=geom(cell,r,p);let ix=p.w/2+cell.ox,iy=p.h/2+cell.oy;
+  if(o.exact&&Math.abs(cell.st%90)<1e-9){ /* Whole photos: a photo at its own size is copied pixel for pixel, never blurred by a fraction of a pixel */
+    g.c=Math.round(g.c);g.s=Math.round(g.s);
+    if(Math.abs(g.S-1)*Math.max(p.w,p.h)<=2){g.S=1;const vx=.5-g.C[0],vy=.5-g.C[1],qx=ix+g.c*vx+g.s*vy,qy=iy-g.s*vx+g.c*vy;ix+=Math.round(qx-.5)+.5-qx;iy+=Math.round(qy-.5)+.5-qy}
+  }
+  const a=o.compare?ZERO:new Float32Array(ADJ.map(x=>cell.adj[x[0]]/100));
   gl.uniform2f(U.u_tileOff,o.off[0],o.off[1]);gl.uniform1f(U.u_tileH,o.tileH);gl.uniform1f(U.u_flipY,o.flipY);
   gl.uniform4f(U.u_cell,r[0],r[1],r[2],r[3]);gl.uniform1f(U.u_radius,Math.min(o.radius,r[2]/2,r[3]/2));
   gl.uniform2f(U.u_center,g.C[0],g.C[1]);gl.uniform2f(U.u_rs,g.c/g.S,g.s/g.S);
-  gl.uniform2f(U.u_imgPt,p.w/2+cell.ox,p.h/2+cell.oy);gl.uniform2f(U.u_imgSize,p.w,p.h);
+  gl.uniform2f(U.u_imgPt,ix,iy);gl.uniform2f(U.u_imgSize,p.w,p.h);
   gl.uniform1f(U.u_flip,cell.flip?1:0);gl.uniform1f(U.u_invS,1/g.S);
   gl.uniform1f(U.u_sharpR,Math.max(.75,o.short/1200));gl.uniform1f(U.u_clarR,.02*Math.min(r[2],r[3]));
   gl.uniform1fv(U.u_a,a);
@@ -1238,14 +1277,14 @@ async function hdrJpeg(baseBlob,gainBlob,maxLog){
 
 /* ---------------- export ---------------- */
 const mkID=(a,w,h)=>{try{return new ImageData(a,w,h,{colorSpace:PIXCS})}catch(e){return new ImageData(a,w,h)}};
-async function exportImage(long){
+async function exportImage(long,size){ /* size: exact [w,h], for Whole photos */
   if(!gl||!prog||gl.isContextLost())throw Error('graphics are not available');
-  const R=ratioWH(),W=R>=1?long:Math.round(long*R),H=R>=1?Math.round(long/R):long;
+  const R=ratioWH(),exact=!!size,[W,H]=size||[R>=1?long:Math.round(long*R),R>=1?Math.round(long/R):long];
   const out=document.createElement('canvas');out.width=W;out.height=H;const ctx=ctx2d(out);
   if(!ctx)throw Error('too big');
   ctx.fillStyle=S.bg;ctx.fillRect(0,0,W,H);
   if(ctx.getImageData(W-1,H-1,1,1).data[3]!==255){out.width=out.height=1;throw Error('too big')}
-  const Lx=layout(W,H),scratch=document.createElement('canvas');scratch.width=TILE;scratch.height=TILE;const sx=scratch.getContext('2d',{colorSpace:PIXCS})||scratch.getContext('2d');
+  const Lx=layout(W,H,exact),scratch=document.createElement('canvas');scratch.width=TILE;scratch.height=TILE;const sx=scratch.getContext('2d',{colorSpace:PIXCS})||scratch.getContext('2d');
   const ft=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,ft);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,TILE,TILE,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
   const fb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,ft,0);
@@ -1254,14 +1293,14 @@ async function exportImage(long){
     gl.useProgram(prog);gl.disable(gl.BLEND);gl.disable(gl.SCISSOR_TEST);
     for(let i=0;i<S.cells.length;i++){
       const c=S.cells[i],p=photos.get(c.pid),r=Lx.rects[i];if(!p||!r)continue;
-      const g=geom(c,r,p),need=Math.min(1,g.S*1.05),[dw,dh]=[Math.max(1,Math.round(p.w*need)),Math.max(1,Math.round(p.h*need))];
+      const g=geom(c,r,p),need=exact&&g.S>.999?1:Math.min(1,g.S*1.05),[dw,dh]=[Math.max(1,Math.round(p.w*need)),Math.max(1,Math.round(p.h*need))];
       let pd=await pixelsOf(p.blob,dw,dh);
       gl.bindFramebuffer(gl.FRAMEBUFFER,null);const tex=makeTex(pd,false);pd=null;gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
       const x0=Math.floor(r[0]),y0=Math.floor(r[1]),x1=Math.ceil(r[0]+r[2]),y1=Math.ceil(r[1]+r[3]);
       for(let ty=y0;ty<y1;ty+=TILE)for(let tx=x0;tx<x1;tx+=TILE){
         const tw=Math.min(TILE,x1-tx),th=Math.min(TILE,y1-ty);
         gl.viewport(0,0,tw,th);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
-        drawCell(r,c,p,tex,{off:[tx,ty],tileH:th,flipY:0,radius:Lx.radius,short:Math.min(W,H),compare:false});
+        drawCell(r,c,p,tex,{off:[tx,ty],tileH:th,flipY:0,radius:Lx.radius,short:Math.min(W,H),compare:false,exact});
         const px=buf.subarray(0,tw*th*4);gl.readPixels(0,0,tw,th,gl.RGBA,gl.UNSIGNED_BYTE,px);
         sx.clearRect(0,0,tw,th);sx.putImageData(mkID(new Uint8ClampedArray(px.buffer,0,tw*th*4),tw,th),0,0);
         ctx.drawImage(scratch,0,0,tw,th,tx,ty,tw,th);
@@ -1280,13 +1319,42 @@ async function exportImage(long){
 }
 let result=null,url=null;
 const saveBar=file=>saver($('pB'),$('tip'),{what:'Image',file,done(){$('sheet').hidden=true}});
+/* ---------------- Whole photos: saving ----------------
+   Full detail is the size at which the photo with the most detail is copied pixel for pixel, so nothing is shrunk to match a smaller photo.
+   When a device cannot make a picture that large, the largest it can make is shown and the sheet says what that costs. */
+let fitPick='full',fitTop=null; /* fitTop: the last full size that did not work here, and what did */
+const nameOf=i=>'Photo '+(i+1),times=s=>s[0]+' × '+s[1],scaled=([w,h],k)=>[Math.max(16,Math.round(w*k)),Math.max(16,Math.round(h*k))];
+const smaller=full=>SIZES.filter(x=>x[1]<Math.max(...full)*.98).map(([n,s])=>[n,scaled(full,s/Math.max(...full))]);
+async function makeWhole(){
+  const full=fullSize();let r=null;
+  if(fitPick!=='full'){const s=smaller(full).find(x=>x[0]===fitPick);if(s)try{r=await exportImage(0,s[1])}catch(e){console.warn(e)}if(r)return r;fitPick='full';renderSizes()}
+  if(fitTop?.full.join()!==full.join())fitTop=null;
+  const area=full[0]*full[1],ks=[1,...[8192*8192,.85*8192*8192,.65*8192*8192,.45*8192*8192,4096*4096,.6*4096*4096,2048*2048].map(a=>Math.sqrt(a/area)).filter(k=>k<.995)];
+  for(const k of ks){if(fitTop&&k>fitTop.k)continue;try{r=await exportImage(0,k===1?full:[Math.floor(full[0]*k),Math.floor(full[1]*k)]);fitTop=k===1?null:{full,k,size:[r.W,r.H]};return r}catch(e){console.warn(e)}}
+  return null;
+}
+/* another arrangement of the same photos that this device can make in full detail */
+function roomier(area){
+  const was=S;let best=null;try{for(const[id,t]of LAYOUTS[was.cells.length]||[]){if(id===was.layout)continue;S={...was,layout:id,tree:toNode(t)};S.fitR=fitTree(S.tree);const s=fullSize();if(s[0]*s[1]<=area&&(!best||s[0]*s[1]<best.size[0]*best.size[1]))best={size:s,t}}}finally{S=was}return best;
+}
+function wholeNote(r){
+  const w=$('whole');w.hidden=S.ratio!=='fit'||!r;if(w.hidden){w.innerHTML='';return}
+  const L=layout(r.W,r.H,true),full=fullSize(),short=fitPick==='full'&&!!fitTop,one=(c,i)=>{const p=photos.get(c.pid),k=geom(c,L.rects[i],p).S,cut=cutText(i,r.W,r.H);
+    return`<b>${nameOf(i)}</b> ${Math.abs(k-1)*Math.max(p.w,p.h)<=2?'full detail, pixel for pixel':k>1?`full detail, enlarged ${k.toFixed(2)}×`:`saved at ${Math.min(99,Math.round(k*100))}% of its size`}${cut&&(cutOff(i,r.W,r.H).px>2||c.st%90)?', '+cut:''}${p.info?.was?`. The original was ${times(p.info.was)}; this app opens it at ${times([p.w,p.h])}`:Math.max(p.w,p.h)===HI?`. This app opens a photo at up to ${HI} pixels, so a larger original was made smaller`:''}`};
+  const alt=short&&roomier(r.W*r.H);
+  w.innerHTML=(short?`<p class="warn">Full detail needs ${times(full)}, more than this device can make in one picture. This is the largest it could make: ${times([r.W,r.H])}.${alt?` Another layout needs only ${times(alt.size)} and keeps full detail: ${thumb(alt.t)}`:''}</p>`:'')+`<p class="inf">${S.cells.map(one).join('<br>')}</p>`;
+}
+const sizeLine=()=>{if(S.ratio!=='fit')return'';const s=fullSize(),t=S.cells.map((c,i)=>{const x=cutText(i,...s);return x&&cutOff(i,...s).px>2||x&&c.st%90?`${nameOf(i)}: ${x}.`:''}).filter(Boolean);
+  return`<p class="sub">Full detail is ${times(s)}. ${t.length?t.join(' ')+' A zoomed or tilted photo always loses its edges. Tap it, then Reset, to see all of it.':'Every photo shows its whole picture.'}</p>`};
 async function makeAndShow(){
+  $('whole').hidden=true;
   $('busy').hidden=false;$('busy').textContent='Making image…';$('outImg').hidden=true;$('tip').hidden=true;$('inf').textContent='';
   saveBar();renderSizes();
   const ps=S.cells.map(c=>photos.get(c.pid)).filter(Boolean),ng=ps.filter(p=>p.gm).length,nh=ps.filter(p=>p.gm||(p.info&&p.info.hdr)).length;
   renderRange(ng);
   let r=null,used=S.size;
-  for(const s of SIZES.map(x=>x[1]).filter(x=>x<=S.size).reverse()){try{r=await exportImage(s);used=s;break}catch(e){}}
+  if(S.ratio==='fit')r=await makeWhole();
+  else for(const s of SIZES.map(x=>x[1]).filter(x=>x<=S.size).reverse()){try{r=await exportImage(s);used=s;break}catch(e){}}
   if(!r){$('busy').textContent='Could not make the image on this device. Try a smaller size.';return}
   /* HDR is an option for now (Standard range is the default until HDR is confirmed on a real iPhone).
      It lays the photos' gain maps out like the photos and attaches them to the JPEG. Any failure falls back to the normal image. */
@@ -1302,26 +1370,31 @@ async function makeAndShow(){
     :ng&&!wantHdr?' · Standard range'
     :ng?` · Standard range (${why})`
     :nh?` · Standard range (HDR data in ${nh} of ${ps.length} photos could not be read)`:'';
-  $('inf').textContent=`${r.W} × ${r.H} px · ${(r.blob.size/1048576).toFixed(1)} MB · Colour: ${outP3?'Display P3':'sRGB'}`+(used<S.size?' · made smaller to fit this device':'')+tail;
+  $('inf').textContent=`${r.W} × ${r.H} px · ${(r.blob.size/1048576).toFixed(1)} MB · Colour: ${outP3?'Display P3':'sRGB'}`+(S.ratio!=='fit'&&used<S.size?' · made smaller to fit this device':'')+tail;wholeNote(r);if(S.ratio==='fit')renderSizes();
   const file=new File([r.blob],fname(),{type:'image/jpeg'});result.file=file;
   saveBar(file);
 }
 const fname=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return`collage-${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.jpg`};
-function renderSizes(){$('sizes').innerHTML=SIZES.map(([n,s])=>`<button class="chip${S.size===s?' on':''}" data-s="${s}">${n}</button>`).join('')}
+function renderSizes(){
+  if(S.ratio==='fit'){const f=fullSize();$('sizes').innerHTML=[['full',fitTop?.full.join()===f.join()?'Largest here':'Full detail'],...smaller(f).reverse().map(([n])=>[n,n])].map(([k,n])=>`<button class="chip${fitPick===k?' on':''}" data-w="${k}">${n}</button>`).join('');return}
+  $('sizes').innerHTML=SIZES.map(([n,s])=>`<button class="chip${S.size===s?' on':''}" data-s="${s}">${n}</button>`).join('')}
 function renderRange(ng){const el=$('range');el.hidden=!ng;el.innerHTML=ng?[['Standard range','sdr'],['HDR (test)','hdr']].map(([n,v])=>`<button class="chip${(S.range==='hdr'?'hdr':'sdr')===v?' on':''}" data-h="${v}">${n}</button>`).join(''):''}
 $('range').addEventListener('click',e=>{const b=e.target.closest('[data-h]');if(!b)return;S.range=b.dataset.h;autosave();makeAndShow()});
-$('sizes').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(!b)return;S.size=+b.dataset.s;autosave();makeAndShow()});
+$('sizes').addEventListener('click',e=>{const w=e.target.closest('[data-w]');if(w){fitPick=w.dataset.w;makeAndShow();return}const b=e.target.closest('[data-s]');if(!b)return;S.size=+b.dataset.s;autosave();makeAndShow()});
 
 /* ---------------- what core.js uses ---------------- */
 const forget=p=>{if(p.tex&&gl)gl.deleteTexture(p.tex);p.tex=null;photos.delete(p.id)};
 Object.assign(me,{
   noun:'photo',save:'Save to Photos',add:'Add photo',accept:'image/*',sorry:'Could not open that photo. Try another one.',
-  tabs:['layout','ratio','border','adjust'],ratios:RATIOS.map(r=>[r,r]),fresh:{size:4096,range:'sdr'},
+  tabs:['layout','ratio','border','adjust'],ratios:['1:1','fit',...RATIOS.slice(1)].map(r=>[r,r==='fit'?'Whole photos':r]),step:1,refit,sizeLine,fresh:{size:4096,range:'sdr'},
   cv,item:c=>photos.get(c.pid),newCell:p=>newCell(p.id),ready:()=>gl&&prog&&!gl.isContextLost(),paint,changed:autosave,forget,
   async open(files){const got=[];try{for(const f of files)got.push(await importFile(f))}catch(e){got.forEach(forget);throw e}return{got,bad:[]}},
   forgetAllBut(got){for(const p of [...photos.values()])if(!got.includes(p))forget(p)},
   replace(i,p){Object.assign(S.cells[i],{pid:p.id,z:1,ox:0,oy:0,rot:0,st:0,flip:false})},
-  startSave(){$('sheet').hidden=false;makeAndShow()},
+  startSave(){fitPick='full';$('sheet').hidden=false;makeAndShow()},
+  overlay:()=>({divs:S.ratio!=='fit'}),
+  /* Whole photos sets the dividers itself. The ones from before come back when another ratio is chosen. */
+  ratio(r){if(r==='fit'){if(S.ratio!=='fit')S.own=[S.layout,JSON.stringify(S.tree)]}else if(S.ratio==='fit'){if(S.own&&S.own[0]===S.layout)S.tree=JSON.parse(S.own[1]);else setLayout(S.layout);delete S.own;delete S.fitR}},
   /* while a video is open the photos stay as files only, so the video gets the graphics memory */
   leave(){for(const p of photos.values()){if(p.tex&&gl)gl.deleteTexture(p.tex);p.tex=null}cv.width=cv.height=1},
   async enter(){for(const p of [...photos.values()])if(E===me&&!p.tex&&S.cells.some(c=>c.pid===p.id)){await previewTex(p).catch(()=>{});requestRender()}},
@@ -1834,39 +1907,6 @@ async function play(){
 function pause(){const p=PLAY;PLAY=null;return p}
 async function stopAll(){const p=pause();while(p&&!p.done)await wait(5)}
 
-/* ---------------- geometry ---------------- */
-/* "Whole clips": the frame takes its shape from the clips. Side by side they share a height, stacked they share a width, so each cell
-   gets exactly its clip's shape and nothing is cut, in any layout. Returns the frame's width / height and sets the dividers. */
-const turned=c=>Math.round((c.rot*90+c.st)/90)%2!==0;
-const shapeOf=c=>{const p=clipOf(c);return p?(turned(c)?p.h/p.w:p.w/p.h):1};
-function fitTree(tree){
-  let g=0,m=0,w=1,h=1;
-  const line=n=>{ /* width = k * height + b */
-    if(n.leaf!==undefined)return n.f=[shapeOf(S.cells[n.leaf]),0];const[ka,ba]=line(n.a),[kb,bb]=line(n.b);
-    if(n.t==='v')return n.f=[ka+kb,ba+bb+g];const k=1/(1/ka+1/kb);return n.f=[k,k*(ba/ka+bb/kb-g)]};
-  for(let i=0;i<60;i++){const[k,b]=line(tree);w=k*h+b;const W=w+2*m,H=h+2*m,q=Math.min(W,H);h/=q;w/=q;g=S.gap;m=S.margin;const[k2,b2]=line(tree);w=k2*h+b2;const q2=Math.min(w,h)+2*m;h=h/q2}
-  {const[k,b]=line(tree);w=k*h+b}
-  const cut=(n,w,h)=>{if(n.leaf===undefined){if(n.t==='v'){const wa=n.a.f[0]*h+n.a.f[1];n.r=wa/(w-g);cut(n.a,wa,h);cut(n.b,w-g-wa,h)}else{const ha=(w-n.a.f[1])/n.a.f[0];n.r=ha/(h-g);cut(n.a,w,ha);cut(n.b,w,h-g-ha)}}delete n.f};
-  cut(tree,w,h);return(w+2*m)/(h+2*m);
-}
-function refit(){if(S.ratio!=='fit'||!S.tree||!S.cells.length)return false;const o=S.fitR;S.fitR=fitTree(S.tree);return Math.abs(o-S.fitR)>1e-6||!o}
-/* The size at which no clip loses a pixel: every visible source pixel gets at least one pixel of its own. */
-function fullSize(which){ /* which: only these count, for example the clips and not the photos beside them */
-  const R=ratioWH(),W=1000*Math.max(1,R),H=W/R,rs=layout(W,H).rects;let k=0;
-  S.cells.forEach((c,i)=>{const p=clipOf(c);if(p&&rs[i]&&(!which||which(p,i)))k=Math.max(k,1/geom(c,rs[i],p).S)});
-  const up=x=>Math.max(16,Math.ceil((x-.02)/2)*2);return[up(W*k),up(H*k)];
-}
-/* how much of clip i falls outside its cell: x at the sides, y at top and bottom, any in area; px = most source pixels lost along one side */
-function cutOff(i,W,H){
-  const c=S.cells[i],p=clipOf(c),r=layout(W,H,true).rects[i],g=geom(c,r,p),k=Math.abs(g.S-1)<.004&&c.st%90===0?1:g.S,t=turned(c),pw=t?p.h:p.w,ph=t?p.w:p.h,tilt=Math.abs(c.st%90)>1e-9;
-  const x=Math.max(0,1-r[2]/k/pw),y=Math.max(0,1-r[3]/k/ph);return{x,y,tilt,any:Math.max(0,1-r[2]*r[3]/(k*k*pw*ph)),px:Math.max(x*pw,y*ph)};
-}
-const pc=v=>v<.01?'under 1%':Math.round(v*100)+'%';
-function cutText(i,W,H){const q=cutOff(i,W,H);if(q.px<=.01&&!q.tilt)return'';if(q.px<=2&&!q.tilt)return'less than 2 pixels trimmed at the edges by rounding';if(q.tilt)return pc(q.any)+' cut off at the corners and edges';return[q.x*1e4>1?pc(q.x)+' of the width cut off':'',q.y*1e4>1?pc(q.y)+' of the height cut off':''].filter(Boolean).join(', ')}
-const loses=(W,H)=>S.cells.some((c,i)=>{const q=cutOff(i,W,H);return q.tilt||q.px>2});
-/* how much of clip i's own detail survives at W x H, 1 = all of it */
-const keeps=(i,W,H)=>Math.min(1,geom(S.cells[i],layout(W,H).rects[i],clipOf(S.cells[i])).S*1.0005);
-
 /* ---------------- drawing ---------------- */
 function drawCell(r,cell,p,o){
   const g=geom(cell,r,p),a=o.compare?ZERO:new Float32Array(ADJ.map(x=>cell.adj[x[0]]/100));let ix=p.w/2+cell.ox,iy=p.h/2+cell.oy;
@@ -2151,7 +2191,7 @@ Object.assign(me,{
   able:!!gl&&typeof VideoDecoder!=='undefined'&&typeof VideoEncoder!=='undefined',
   noun:'clip',save:'Save',add:'Add clip or photo',accept:'image/*,video/*',bar:true,
   tabs:['sync','trim','sound','layout','ratio','border','adjust'],first:'sync',ratios:['1:1','fit',...RATIOS.slice(1)].map(r=>[r,r==='fit'?'Whole clips':r]),fresh:{len:'overlap',t0:null,t1:null,sound:'auto'},
-  cv,item:clipOf,newCell,ready:()=>gl&&!lostGL(),paint:()=>paint(cv.width,cv.height,false),busy:()=>BUSY,refit,fitTree,sizeLine,panel,startSave,forget,pause,
+  cv,item:clipOf,newCell,ready:()=>gl&&!lostGL(),paint:()=>paint(cv.width,cv.height,false),busy:()=>BUSY,refit,step:2,sizeLine,panel,startSave,forget,pause,
   overlay:()=>({nums:tab==='sync'&&!MIN&&!PLAY,divs:!MIN&&!PLAY&&S.ratio!=='fit'}),follow:renderBar,show:()=>seek(N),cleared(){N=0},
   enough:l=>l.some(c=>c&&!c.still), /* a video needs at least one clip that moves */
   async open(files){const got=[],bad=[];for(const f of files)try{got.push(await(isVideo(f)?importFile(f):importStill(f)))}catch(err){console.error(err);bad.push(explain(err,f.name))}return{got,bad}},
